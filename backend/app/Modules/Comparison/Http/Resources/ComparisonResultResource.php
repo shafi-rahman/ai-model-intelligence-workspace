@@ -28,6 +28,7 @@ class ComparisonResultResource extends JsonResource
             'output_tokens' => $this->output_tokens,
             'latency_ms' => $this->latency_ms,
             'cost' => $this->cost,
+            'judge' => $this->whenLoaded('judgeResult', fn () => $this->judgeResult ? new JudgeResultResource($this->judgeResult) : null),
         ];
     }
 }

@@ -9,6 +9,7 @@ use App\Modules\Provider\Models\AiModel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ComparisonResult extends Model
 {
@@ -39,5 +40,10 @@ class ComparisonResult extends Model
     public function model(): BelongsTo
     {
         return $this->belongsTo(AiModel::class, 'model_id');
+    }
+
+    public function judgeResult(): HasOne
+    {
+        return $this->hasOne(JudgeResult::class)->latest('created_at');
     }
 }

@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Modules\Comparison\Http\Controllers;
 
 use App\Modules\Comparison\Actions\CreateComparison;
+use App\Modules\Comparison\Enums\ComparisonResultStatus;
 use App\Modules\Comparison\Http\Requests\StoreComparisonRequest;
 use App\Modules\Comparison\Http\Resources\ComparisonResource;
+use App\Modules\Comparison\Jobs\JudgeComparisonRunJob;
 use App\Modules\Comparison\Models\Comparison;
+use App\Modules\Comparison\Support\JudgeModelResolver;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Validation\ValidationException;
 
 class ComparisonController
 {
@@ -34,9 +39,38 @@ class ComparisonController
     public function show(Request $request, string $comparison): JsonResource
     {
         $model = Comparison::where('created_by', $request->user()->id)
-            ->with('latestRun.results.model.provider')
+            ->with(['latestRun.results.model.provider', 'latestRun.results.judgeResult'])
             ->findOrFail($comparison);
 
         return ComparisonResource::make($model);
+    }
+
+    /** Judge the latest run + generate consensus (Phase 3). */
+    public function judge(Request $request, string $comparison, JudgeModelResolver $resolver): JsonResponse
+    {
+        $request->validate(['judge_model_id' => ['nullable', 'uuid', 'exists:models,id']]);
+
+        $model = Comparison::where('created_by', $request->user()->id)
+            ->with('latestRun')
+            ->findOrFail($comparison);
+
+        $run = $model->latestRun;
+        $completed = $run
+            ? $run->results()->where('status', ComparisonResultStatus::Completed->value)->count()
+            : 0;
+
+        if ($completed < 2) {
+            throw ValidationException::withMessages([
+                'run' => 'At least two completed results are required to judge.',
+            ]);
+        }
+
+        // Resolve now to fail fast (422) on a missing judge key/model.
+        $judge = $resolver->resolve($request->user(), $request->input('judge_model_id'));
+
+        JudgeComparisonRunJob::dispatch($model->organization_id, $request->user()->id, $run->id, $judge->model->id)
+            ->onQueue('comparison');
+
+        return response()->json(['channel' => "comparison.{$model->id}", 'message' => 'Judging started.'], 202);
     }
 }
