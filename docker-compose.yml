@@ -44,8 +44,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - ./backend/.env
+    # No env_file: Laravel reads the mounted .env directly. Injecting it as real OS
+    # env vars shadows phpunit.xml's test DB and risks wiping the dev DB on test runs.
 
   # Queue worker for the comparison/benchmark/reporting queues (PRD §12).
   queue:
@@ -58,8 +58,6 @@ services:
     depends_on:
       - backend
       - redis
-    env_file:
-      - ./backend/.env
 
   # Realtime websocket server (PRD §13).
   reverb:
@@ -74,8 +72,6 @@ services:
       - ./backend:/var/www/html
     depends_on:
       - backend
-    env_file:
-      - ./backend/.env
 
   frontend:
     build:
