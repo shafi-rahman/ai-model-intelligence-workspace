@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use App\Modules\Organization\Support\TenantContext;
 use App\Modules\Provider\Contracts\ProviderConnectionTester;
-use App\Modules\Provider\Support\NullProviderConnectionTester;
+use App\Modules\Provider\Support\DriverConnectionTester;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -18,8 +18,9 @@ class AppServiceProvider extends ServiceProvider
         // Set per-request by tenancy middleware (added with the auth flow).
         $this->app->singleton(TenantContext::class);
 
-        // Default no-op key tester; replaced by a driver-backed tester later.
-        $this->app->bind(ProviderConnectionTester::class, NullProviderConnectionTester::class);
+        // Driver-backed key tester (NullProviderConnectionTester remains the
+        // fallback for providers without a driver, handled inside the tester).
+        $this->app->bind(ProviderConnectionTester::class, DriverConnectionTester::class);
     }
 
     /**

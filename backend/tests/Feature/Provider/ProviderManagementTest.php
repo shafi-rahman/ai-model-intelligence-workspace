@@ -10,6 +10,7 @@ use App\Modules\Provider\Models\Provider;
 use App\Modules\Provider\Models\ProviderKey;
 use Database\Seeders\ProviderCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ProviderManagementTest extends TestCase
@@ -109,15 +110,46 @@ class ProviderManagementTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrorFor('provider_id');
     }
 
-    public function test_test_endpoint_reports_unavailable_with_null_tester(): void
+    public function test_test_endpoint_reports_unavailable_for_provider_without_driver(): void
     {
         [$token] = $this->newTenant('test@amiw.test');
+        $anthropicId = (string) Provider::where('key', 'anthropic')->value('id');
         $id = $this->withToken($token)->postJson('/api/v1/provider-keys', [
-            'provider_id' => $this->openAiId(), 'label' => 'k', 'key' => 'sk-abcdefgh',
+            'provider_id' => $anthropicId, 'label' => 'k', 'key' => 'sk-abcdefgh',
+        ])->json('data.id');
+
+        // No driver for Anthropic yet → verification is unavailable (null).
+        $this->withToken($token)->postJson("/api/v1/provider-keys/{$id}/test")
+            ->assertOk()->assertJsonPath('verified', null);
+    }
+
+    public function test_test_endpoint_verifies_openai_key_via_driver(): void
+    {
+        Http::fake(['*/models' => Http::response(['data' => [['id' => 'gpt-4o']]])]);
+        [$token] = $this->newTenant('verify@amiw.test');
+        $id = $this->withToken($token)->postJson('/api/v1/provider-keys', [
+            'provider_id' => $this->openAiId(), 'label' => 'k', 'key' => 'sk-validkey1',
         ])->json('data.id');
 
         $this->withToken($token)->postJson("/api/v1/provider-keys/{$id}/test")
-            ->assertOk()->assertJsonPath('verified', null);
+            ->assertOk()
+            ->assertJsonPath('verified', true)
+            ->assertJsonPath('key.status', 'active')
+            ->assertJsonPath('key.last_validated_at', fn ($v) => $v !== null);
+    }
+
+    public function test_test_endpoint_marks_key_invalid_on_auth_failure(): void
+    {
+        Http::fake(['*/models' => Http::response(['error' => ['message' => 'bad key']], 401)]);
+        [$token] = $this->newTenant('bad@amiw.test');
+        $id = $this->withToken($token)->postJson('/api/v1/provider-keys', [
+            'provider_id' => $this->openAiId(), 'label' => 'k', 'key' => 'sk-badkey123',
+        ])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/provider-keys/{$id}/test")
+            ->assertOk()
+            ->assertJsonPath('verified', false)
+            ->assertJsonPath('key.status', 'invalid');
     }
 
     public function test_keys_are_isolated_per_user_within_the_same_org(): void
