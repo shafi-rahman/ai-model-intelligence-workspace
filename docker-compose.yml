@@ -87,8 +87,10 @@ services:
       - /app/node_modules
     environment:
       NUXT_PUBLIC_API_BASE: http://localhost:8000/api/v1
+      NUXT_PUBLIC_REVERB_KEY: amiw-key
       NUXT_PUBLIC_REVERB_HOST: localhost
       NUXT_PUBLIC_REVERB_PORT: "8080"
+      NUXT_PUBLIC_REVERB_SCHEME: http
 
 volumes:
   pgdata:

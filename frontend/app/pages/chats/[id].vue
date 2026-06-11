@@ -1,0 +1,93 @@
+<script setup lang="ts">
+import type { Message } from '~/types'
+
+definePageMeta({ middleware: 'auth' })
+
+const route = useRoute()
+const chat = useChatStore()
+const chatId = route.params.id as string
+
+const input = ref('')
+const useStreaming = ref(true)
+const error = ref('')
+const scroller = ref<HTMLElement | null>(null)
+
+await useAsyncData(`chat-${chatId}`, async () => {
+  await chat.loadChat(chatId)
+  return true
+})
+
+function textOf(m: Message): string {
+  return m.content?.map((p) => p.text ?? '').join('') ?? ''
+}
+
+async function scrollToBottom() {
+  await nextTick()
+  if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
+}
+
+watch(() => chat.messages.map((m) => textOf(m)).join('|'), scrollToBottom)
+onMounted(scrollToBottom)
+
+async function send() {
+  const text = input.value.trim()
+  if (!text || chat.sending) return
+  input.value = ''
+  error.value = ''
+  try {
+    if (useStreaming.value) await chat.streamMessage(chatId, text)
+    else await chat.sendMessage(chatId, text)
+  } catch (e: any) {
+    error.value = e?.data?.message || 'The provider returned an error.'
+  }
+}
+</script>
+
+<template>
+  <div class="flex h-full flex-col">
+    <!-- Header -->
+    <header class="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
+      <div>
+        <NuxtLink to="/chats" class="text-xs text-slate-400 hover:underline">← Chats</NuxtLink>
+        <h1 class="font-semibold text-slate-900">{{ chat.current?.title || 'Untitled chat' }}</h1>
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-500">
+        <input v-model="useStreaming" type="checkbox" class="rounded"> Stream
+      </label>
+    </header>
+
+    <!-- Messages -->
+    <div ref="scroller" class="flex-1 space-y-4 overflow-y-auto px-6 py-6">
+      <p v-if="!chat.messages.length" class="mt-10 text-center text-sm text-slate-400">
+        Send a message to start the conversation.
+      </p>
+      <div
+        v-for="m in chat.messages" :key="m.id"
+        class="flex" :class="m.role === 'user' ? 'justify-end' : 'justify-start'"
+      >
+        <div
+          class="max-w-2xl whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm"
+          :class="m.role === 'user' ? 'bg-brand-600 text-white' : 'border border-slate-200 bg-white text-slate-800'"
+        >
+          {{ textOf(m) || '…' }}
+          <div v-if="m.role === 'assistant' && m.output_tokens" class="mt-1 text-[11px] opacity-60">
+            {{ m.input_tokens }} in / {{ m.output_tokens }} out · {{ m.latency_ms }}ms
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Composer -->
+    <div class="border-t border-slate-200 bg-white px-6 py-4">
+      <p v-if="error" class="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
+      <form class="flex gap-3" @submit.prevent="send">
+        <input v-model="input" placeholder="Type a message…" :disabled="chat.sending"
+          class="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm focus:border-brand-500 focus:ring-brand-500">
+        <button type="submit" :disabled="chat.sending || !input.trim()"
+          class="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+          {{ chat.sending ? 'Sending…' : 'Send' }}
+        </button>
+      </form>
+    </div>
+  </div>
+</template>
