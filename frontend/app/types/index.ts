@@ -69,3 +69,57 @@ export interface Chat {
   created_at: string
   messages?: Message[]
 }
+
+export interface JudgeScore {
+  judge_model_id: string
+  rubric_version: string
+  accuracy: number
+  completeness: number
+  structure: number
+  creativity: number
+  reasoning: number
+  overall: number
+  rationale: string
+  self_judged: boolean
+}
+
+export interface ComparisonResult {
+  id: string
+  model_id: string
+  model_name: string | null
+  provider_name: string | null
+  status: 'pending' | 'streaming' | 'completed' | 'error'
+  response: string | null
+  error: { code: string; message: string } | null
+  input_tokens: number | null
+  output_tokens: number | null
+  latency_ms: number | null
+  cost: string | null
+  judge?: JudgeScore | null
+}
+
+export interface Consensus {
+  combined_answer: string
+  shared_insights: string[]
+  missing_information: string[]
+  judge_model_id: string
+}
+
+export interface ComparisonRun {
+  id: string
+  status: 'queued' | 'running' | 'partial' | 'completed' | 'failed'
+  winner_result_id: string | null
+  consensus: Consensus | null
+  started_at: string | null
+  completed_at: string | null
+  results?: ComparisonResult[]
+}
+
+export interface Comparison {
+  id: string
+  title: string | null
+  prompt: string
+  model_ids: string[]
+  created_at: string
+  latest_run?: ComparisonRun
+}
