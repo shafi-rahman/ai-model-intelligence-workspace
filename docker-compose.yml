@@ -33,7 +33,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    command: php artisan serve --host=0.0.0.0 --port=8000
+    # Migrate + seed (both idempotent) on startup, then serve. Postgres is healthy
+    # before this runs (see depends_on).
+    command: sh -c "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=8000"
     ports:
       # API on host 8302 (8301-sequence); container still serves on 8000.
       - "8302:8000"
