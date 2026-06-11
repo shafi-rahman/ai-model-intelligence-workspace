@@ -35,7 +35,8 @@ services:
       dockerfile: Dockerfile
     command: php artisan serve --host=0.0.0.0 --port=8000
     ports:
-      - "8000:8000"
+      # API on host 8302 (8301-sequence); container still serves on 8000.
+      - "8302:8000"
     volumes:
       - ./backend:/var/www/html
     depends_on:
@@ -67,7 +68,8 @@ services:
       dockerfile: Dockerfile
     command: php artisan reverb:start --host=0.0.0.0 --port=8080
     ports:
-      - "8080:8080"
+      # Reverb websocket on host 8303; container still listens on 8080.
+      - "8303:8080"
     volumes:
       - ./backend:/var/www/html
     depends_on:
@@ -79,17 +81,19 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    command: npm run dev -- --host 0.0.0.0
+    command: npm run dev -- --host 0.0.0.0 --port 3000
     ports:
-      - "3000:3000"
+      # UI on host 8301 (8301-sequence); container dev server on 3000.
+      - "8301:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules
     environment:
-      NUXT_PUBLIC_API_BASE: http://localhost:8000/api/v1
+      # Browser-facing URLs use the host 8301-sequence ports.
+      NUXT_PUBLIC_API_BASE: http://localhost:8302/api/v1
       NUXT_PUBLIC_REVERB_KEY: amiw-key
       NUXT_PUBLIC_REVERB_HOST: localhost
-      NUXT_PUBLIC_REVERB_PORT: "8080"
+      NUXT_PUBLIC_REVERB_PORT: "8303"
       NUXT_PUBLIC_REVERB_SCHEME: http
 
 volumes:
