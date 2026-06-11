@@ -6,9 +6,11 @@ namespace App\Modules\Provider\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Modules\Provider\Actions\CreateProviderKeyAction;
+use App\Modules\Provider\Actions\SyncProviderModelsAction;
 use App\Modules\Provider\Contracts\ProviderConnectionTester;
 use App\Modules\Provider\Enums\ProviderKeyStatus;
 use App\Modules\Provider\Http\Requests\StoreProviderKeyRequest;
+use App\Modules\Provider\Http\Resources\AiModelResource;
 use App\Modules\Provider\Http\Resources\ProviderKeyResource;
 use App\Modules\Provider\Models\ProviderKey;
 use Illuminate\Http\JsonResponse;
@@ -67,6 +69,15 @@ class ProviderKeyController
             'message' => $result->message,
             'key' => ProviderKeyResource::make($key->fresh('provider')),
         ]);
+    }
+
+    /** Discover the provider's models using this key and upsert them. */
+    public function syncModels(Request $request, string $providerKey, SyncProviderModelsAction $action): AnonymousResourceCollection
+    {
+        $key = $this->resolveOwnedKey($request, $providerKey);
+        $models = $action->execute($key->load('provider'));
+
+        return AiModelResource::collection($models);
     }
 
     private function resolveOwnedKey(Request $request, string $id): ProviderKey

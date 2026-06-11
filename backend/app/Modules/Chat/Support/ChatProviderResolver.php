@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Chat\Support;
+
+use App\Models\User;
+use App\Modules\Chat\Models\Chat;
+use App\Modules\Chat\Models\Message;
+use App\Modules\Provider\Contracts\ProviderContext;
+use App\Modules\Provider\Contracts\ProviderDriver;
+use App\Modules\Provider\Drivers\ProviderDriverFactory;
+use App\Modules\Provider\DTOs\Message as ProviderMessage;
+use App\Modules\Provider\Enums\ProviderKeyStatus;
+use App\Modules\Provider\Models\AiModel;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Resolves the driver, BYOK context, and model for a chat, and builds the
+ * normalized message history. Centralizes the "which key / which driver" logic
+ * shared by the streaming and non-streaming send paths.
+ */
+final class ChatProviderResolver
+{
+    public function __construct(private readonly ProviderDriverFactory $factory) {}
+
+    /**
+     * @return array{driver: ProviderDriver, context: ProviderContext, model: AiModel}
+     */
+    public function resolve(User $user, Chat $chat): array
+    {
+        $model = $chat->model;
+        if (! $model) {
+            throw ValidationException::withMessages(['model' => 'This chat has no model selected.']);
+        }
+
+        $key = $user->providerKeys()
+            ->where('provider_id', $model->provider_id)
+            ->where('status', ProviderKeyStatus::Active)
+            ->first();
+
+        if (! $key) {
+            throw ValidationException::withMessages([
+                'provider' => 'You have no active API key for this model\'s provider.',
+            ]);
+        }
+
+        return [
+            'driver' => $this->factory->for($model->provider),
+            'context' => $this->factory->contextFor($model->provider, $key->encrypted_key),
+            'model' => $model,
+        ];
+    }
+
+    /**
+     * Normalized history in chronological order.
+     *
+     * @return array<int, ProviderMessage>
+     */
+    public function history(Chat $chat): array
+    {
+        return $chat->messages()
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn (Message $m): ProviderMessage => new ProviderMessage($m->role, $m->content ?? []))
+            ->all();
+    }
+}

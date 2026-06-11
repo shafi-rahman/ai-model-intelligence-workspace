@@ -1,6 +1,9 @@
 <?php
 
 use App\Modules\Auth\Http\Controllers\AuthController;
+use App\Modules\Chat\Http\Controllers\ChatController;
+use App\Modules\Chat\Http\Controllers\ChatMessageController;
+use App\Modules\Provider\Http\Controllers\ModelController;
 use App\Modules\Provider\Http\Controllers\ProviderController;
 use App\Modules\Provider\Http\Controllers\ProviderKeyController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +27,16 @@ Route::prefix('v1')->group(function () {
             Route::post('provider-keys', [ProviderKeyController::class, 'store']);
             Route::delete('provider-keys/{providerKey}', [ProviderKeyController::class, 'destroy']);
             Route::post('provider-keys/{providerKey}/test', [ProviderKeyController::class, 'test']);
+            Route::post('provider-keys/{providerKey}/sync-models', [ProviderKeyController::class, 'syncModels']);
+
+            Route::get('models', [ModelController::class, 'index']);
+
+            // Chat workspace.
+            Route::get('chats', [ChatController::class, 'index']);
+            Route::post('chats', [ChatController::class, 'store']);
+            Route::get('chats/{chat}', [ChatController::class, 'show']);
+            Route::post('chats/{chat}/messages', [ChatMessageController::class, 'store']);
+            Route::post('chats/{chat}/messages/stream', [ChatMessageController::class, 'stream']);
         });
     });
 });

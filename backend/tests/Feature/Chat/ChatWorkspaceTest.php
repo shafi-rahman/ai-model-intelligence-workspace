@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Chat;
+
+use App\Models\User;
+use App\Modules\Chat\Actions\StreamChatMessageAction;
+use App\Modules\Chat\Events\ResponseChunkReceived;
+use App\Modules\Chat\Events\ResponseCompleted;
+use App\Modules\Chat\Events\ResponseStarted;
+use App\Modules\Chat\Jobs\StreamChatResponseJob;
+use App\Modules\Chat\Models\Chat;
+use App\Modules\Organization\Support\TenantContext;
+use App\Modules\Provider\Models\AiModel;
+use App\Modules\Provider\Models\Provider;
+use App\Modules\Reporting\Models\CostLog;
+use Database\Seeders\ProviderCatalogSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class ChatWorkspaceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(ProviderCatalogSeeder::class);
+    }
+
+    /**
+     * Register, add an OpenAI key, and create a priced model.
+     *
+     * @return array{token: string, user: User, modelId: string, orgId: string}
+     */
+    private function setupTenant(string $email): array
+    {
+        $token = $this->postJson('/api/v1/auth/register', [
+            'name' => 'U', 'email' => $email,
+            'password' => 'Sup3r-Secret!', 'password_confirmation' => 'Sup3r-Secret!',
+        ])->json('token');
+        $user = User::where('email', $email)->firstOrFail();
+
+        $openaiId = (string) Provider::where('key', 'openai')->value('id');
+        $this->withToken($token)->postJson('/api/v1/provider-keys', [
+            'provider_id' => $openaiId, 'label' => 'k', 'key' => 'sk-validkey1',
+        ])->assertCreated();
+
+        $model = AiModel::create([
+            'provider_id' => $openaiId, 'model_key' => 'gpt-4o', 'name' => 'gpt-4o',
+            'input_price' => 0.005, 'output_price' => 0.015,
+        ]);
+
+        return ['token' => $token, 'user' => $user, 'modelId' => $model->id, 'orgId' => $user->current_organization_id];
+    }
+
+    public function test_sync_models_discovers_and_persists(): void
+    {
+        Http::fake(['*/models' => Http::response(['data' => [['id' => 'gpt-4o'], ['id' => 'gpt-4o-mini']]])]);
+        $token = $this->postJson('/api/v1/auth/register', [
+            'name' => 'U', 'email' => 'sync@amiw.test',
+            'password' => 'Sup3r-Secret!', 'password_confirmation' => 'Sup3r-Secret!',
+        ])->json('token');
+        $openaiId = (string) Provider::where('key', 'openai')->value('id');
+        $keyId = $this->withToken($token)->postJson('/api/v1/provider-keys', [
+            'provider_id' => $openaiId, 'label' => 'k', 'key' => 'sk-validkey1',
+        ])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/provider-keys/{$keyId}/sync-models")
+            ->assertOk()->assertJsonCount(2, 'data');
+
+        $this->assertDatabaseHas('models', ['provider_id' => $openaiId, 'model_key' => 'gpt-4o']);
+        $this->withToken($token)->getJson('/api/v1/models')->assertOk()->assertJsonCount(2, 'data');
+    }
+
+    public function test_create_list_and_show_chat(): void
+    {
+        ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('chat@amiw.test');
+
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', [
+            'title' => 'First chat', 'model_id' => $modelId,
+        ])->assertCreated()->json('data.id');
+
+        $this->withToken($token)->getJson('/api/v1/chats')->assertOk()->assertJsonCount(1, 'data');
+        $this->withToken($token)->getJson("/api/v1/chats/{$chatId}")
+            ->assertOk()->assertJsonPath('data.title', 'First chat');
+    }
+
+    public function test_send_message_persists_reply_and_records_usage_and_cost(): void
+    {
+        Http::fake(['*/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Hi back!'], 'finish_reason' => 'stop']],
+            'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 50],
+        ])]);
+
+        ['token' => $token, 'modelId' => $modelId, 'user' => $user] = $this->setupTenant('send@amiw.test');
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['model_id' => $modelId])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/chats/{$chatId}/messages", ['message' => 'hello'])
+            ->assertCreated()
+            ->assertJsonPath('data.role', 'assistant')
+            ->assertJsonPath('data.content.0.text', 'Hi back!')
+            ->assertJsonPath('data.output_tokens', 50);
+
+        // user + assistant persisted
+        $this->assertDatabaseCount('messages', 2);
+        $this->assertDatabaseHas('usage_logs', ['user_id' => $user->id, 'input_tokens' => 100, 'output_tokens' => 50]);
+
+        // cost = (100/1000)*0.005 + (50/1000)*0.015 = 0.00125
+        $this->assertEqualsWithDelta(0.00125, (float) CostLog::first()->cost, 0.0000001);
+    }
+
+    public function test_send_message_without_key_returns_422(): void
+    {
+        ['token' => $token, 'modelId' => $modelId, 'user' => $user] = $this->setupTenant('nokey@amiw.test');
+        // Remove the user's keys.
+        $user->providerKeys()->withoutGlobalScopes()->delete();
+
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['model_id' => $modelId])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/chats/{$chatId}/messages", ['message' => 'hi'])
+            ->assertStatus(422);
+    }
+
+    public function test_send_message_maps_provider_error_to_502(): void
+    {
+        Http::fake(['*/chat/completions' => Http::response(['error' => ['message' => 'bad key']], 401)]);
+        ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('err@amiw.test');
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['model_id' => $modelId])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/chats/{$chatId}/messages", ['message' => 'hi'])
+            ->assertStatus(502)->assertJsonPath('code', 'auth');
+    }
+
+    public function test_streaming_action_broadcasts_ordered_events_and_persists(): void
+    {
+        Event::fake([ResponseStarted::class, ResponseChunkReceived::class, ResponseCompleted::class]);
+        $sse = implode("\n", [
+            'data: {"choices":[{"delta":{"content":"Hel"}}]}',
+            'data: {"choices":[{"delta":{"content":"lo"}}]}',
+            'data: {"choices":[{"delta":{}}],"usage":{"prompt_tokens":7,"completion_tokens":3}}',
+            'data: [DONE]', '',
+        ]);
+        Http::fake(['*/chat/completions' => Http::response($sse, 200)]);
+
+        ['user' => $user, 'modelId' => $modelId, 'orgId' => $orgId] = $this->setupTenant('stream@amiw.test');
+
+        // Streaming runs in a job; emulate it by setting tenant context + creating the chat.
+        app(TenantContext::class)->set($orgId);
+        $chat = Chat::create(['created_by' => $user->id, 'model_id' => $modelId, 'title' => 'S']);
+
+        app(StreamChatMessageAction::class)->execute($user, $chat, [['type' => 'text', 'text' => 'hi']]);
+
+        Event::assertDispatched(ResponseStarted::class, 1);
+        Event::assertDispatched(ResponseChunkReceived::class, 2);
+        Event::assertDispatched(ResponseCompleted::class, 1);
+
+        $assistant = $chat->messages()->where('role', 'assistant')->firstOrFail();
+        $this->assertSame('Hello', $assistant->content[0]['text']);
+        $this->assertSame(7, $assistant->input_tokens);
+        $this->assertDatabaseHas('cost_logs', ['usage_log_id' => $assistant->usage_log_id]);
+
+        app(TenantContext::class)->forget();
+    }
+
+    public function test_stream_endpoint_queues_the_job(): void
+    {
+        Queue::fake();
+        ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('queue@amiw.test');
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['model_id' => $modelId])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/chats/{$chatId}/messages/stream", ['message' => 'hi'])
+            ->assertStatus(202)->assertJsonPath('channel', "chat.{$chatId}");
+
+        Queue::assertPushed(StreamChatResponseJob::class);
+    }
+}
