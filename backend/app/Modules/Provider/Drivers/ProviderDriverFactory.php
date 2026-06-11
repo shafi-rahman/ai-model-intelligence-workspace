@@ -20,9 +20,21 @@ use Illuminate\Contracts\Container\Container;
  */
 class ProviderDriverFactory
 {
-    /** @var array<string, class-string<ProviderDriver>> */
+    /**
+     * OpenAI-compatible providers reuse the OpenAI driver (same /v1 dialect:
+     * Bearer auth, /models, /chat/completions). Anthropic and Gemini need their
+     * own drivers and are intentionally absent until those are built.
+     *
+     * @var array<string, class-string<ProviderDriver>>
+     */
     private array $drivers = [
         'openai' => OpenAiDriver::class,
+        'nvidia' => OpenAiDriver::class,
+        'openrouter' => OpenAiDriver::class,
+        'deepseek' => OpenAiDriver::class,
+        'groq' => OpenAiDriver::class,
+        'mistral' => OpenAiDriver::class,
+        'ollama' => OpenAiDriver::class,
     ];
 
     public function __construct(private readonly Container $container) {}
