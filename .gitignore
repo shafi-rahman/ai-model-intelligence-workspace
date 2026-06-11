@@ -1,0 +1,19 @@
+# Dependencies (each app has its own .gitignore too)
+**/vendor/
+**/node_modules/
+
+# Env & secrets
+**/.env
+!**/.env.example
+
+# Build output
+**/.nuxt/
+**/.output/
+**/dist/
+**/public/build/
+
+# OS / editor
+.DS_Store
+*.log
+.idea/
+.vscode/
