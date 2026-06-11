@@ -11,7 +11,7 @@ namespace App\Modules\Provider\DTOs;
  * Each part is an associative array: ['type' => 'text'|'image'|'file', 'text' => ...,
  * 'url' => ..., 'mimeType' => ...].
  *
- * @param array<int, array<string, mixed>> $parts
+ * @param  array<int, array<string, mixed>>  $parts
  */
 final readonly class Message
 {
