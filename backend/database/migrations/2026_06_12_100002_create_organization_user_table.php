@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('organization_user', function (Blueprint $table) {
-            $table->uuid('id')->primary();
+            // Classic pivot: composite PK, no surrogate id (attach() can't fill one).
             $table->foreignUuid('organization_id')->constrained()->cascadeOnDelete();
             $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
             $table->enum('role', ['owner', 'admin', 'manager', 'member', 'viewer']);
@@ -20,7 +20,7 @@ return new class extends Migration
             $table->timestamp('joined_at')->nullable(); // null = pending invite
             $table->timestamps();
 
-            $table->unique(['organization_id', 'user_id']);
+            $table->primary(['organization_id', 'user_id']);
         });
     }
 
