@@ -3,6 +3,7 @@
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Chat\Http\Controllers\ChatMessageController;
+use App\Modules\Comparison\Http\Controllers\ComparisonController;
 use App\Modules\Provider\Http\Controllers\ModelController;
 use App\Modules\Provider\Http\Controllers\ProviderController;
 use App\Modules\Provider\Http\Controllers\ProviderKeyController;
@@ -37,6 +38,11 @@ Route::prefix('v1')->group(function () {
             Route::get('chats/{chat}', [ChatController::class, 'show']);
             Route::post('chats/{chat}/messages', [ChatMessageController::class, 'store']);
             Route::post('chats/{chat}/messages/stream', [ChatMessageController::class, 'stream']);
+
+            // Multi-model comparison.
+            Route::get('comparisons', [ComparisonController::class, 'index']);
+            Route::post('comparisons', [ComparisonController::class, 'store']);
+            Route::get('comparisons/{comparison}', [ComparisonController::class, 'show']);
         });
     });
 });
