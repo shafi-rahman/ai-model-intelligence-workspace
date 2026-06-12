@@ -4,6 +4,7 @@ use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Chat\Http\Controllers\ChatMessageController;
 use App\Modules\Comparison\Http\Controllers\ComparisonController;
+use App\Modules\PromptLibrary\Http\Controllers\PromptTemplateController;
 use App\Modules\Provider\Http\Controllers\ModelController;
 use App\Modules\Provider\Http\Controllers\ProviderController;
 use App\Modules\Provider\Http\Controllers\ProviderKeyController;
@@ -44,6 +45,14 @@ Route::prefix('v1')->group(function () {
             Route::post('comparisons', [ComparisonController::class, 'store']);
             Route::get('comparisons/{comparison}', [ComparisonController::class, 'show']);
             Route::post('comparisons/{comparison}/judge', [ComparisonController::class, 'judge']);
+
+            // Prompt Library.
+            Route::get('prompt-templates', [PromptTemplateController::class, 'index']);
+            Route::post('prompt-templates', [PromptTemplateController::class, 'store']);
+            Route::get('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'show']);
+            Route::patch('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'update']);
+            Route::delete('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'destroy']);
+            Route::post('prompt-templates/{promptTemplate}/versions', [PromptTemplateController::class, 'storeVersion']);
         });
     });
 });
