@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Provider\Drivers\ProviderDriverFactory;
 use App\Modules\Provider\Enums\ProviderKeyStatus;
 use App\Modules\Provider\Models\AiModel;
+use App\Modules\Provider\Support\ModelClassifier;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -61,7 +62,11 @@ final class JudgeModelResolver
             ->where('status', ProviderKeyStatus::Active)
             ->pluck('provider_id');
 
-        $candidates = AiModel::whereIn('provider_id', $providerIds)->get();
+        // Only chat-capable models can judge (the judge makes a chat call).
+        $candidates = AiModel::whereIn('provider_id', $providerIds)->get()
+            ->filter(fn (AiModel $m) => ModelClassifier::isChatCapable($m->model_key))
+            ->values();
+
         if ($candidates->isEmpty()) {
             return null;
         }

@@ -7,6 +7,7 @@ namespace App\Modules\Provider\Actions;
 use App\Modules\Provider\Drivers\ProviderDriverFactory;
 use App\Modules\Provider\Models\AiModel;
 use App\Modules\Provider\Models\ProviderKey;
+use App\Modules\Provider\Support\ModelClassifier;
 
 /**
  * Discovers models from a provider (via the BYOK key's driver) and upserts them
@@ -28,6 +29,12 @@ final class SyncProviderModelsAction
 
         $synced = [];
         foreach ($driver->models($context) as $info) {
+            // Skip non-chat models (embeddings, rerankers, speech, image-gen, …) so
+            // they don't pollute the chat/comparison pickers.
+            if (! ModelClassifier::isChatCapable($info->modelKey)) {
+                continue;
+            }
+
             $synced[] = AiModel::updateOrCreate(
                 ['provider_id' => $provider->id, 'model_key' => $info->modelKey],
                 [
