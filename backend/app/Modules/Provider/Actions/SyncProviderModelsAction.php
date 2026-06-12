@@ -8,6 +8,7 @@ use App\Modules\Provider\Drivers\ProviderDriverFactory;
 use App\Modules\Provider\Models\AiModel;
 use App\Modules\Provider\Models\ProviderKey;
 use App\Modules\Provider\Support\ModelClassifier;
+use App\Modules\Provider\Support\ModelPricing;
 
 /**
  * Discovers models from a provider (via the BYOK key's driver) and upserts them
@@ -35,11 +36,16 @@ final class SyncProviderModelsAction
                 continue;
             }
 
+            // Prefer prices from discovery; fall back to the maintained reference.
+            $price = ModelPricing::for($info->modelKey);
+
             $synced[] = AiModel::updateOrCreate(
                 ['provider_id' => $provider->id, 'model_key' => $info->modelKey],
                 [
                     'name' => $info->name,
                     'context_window' => $info->contextWindow,
+                    'input_price' => $info->inputPrice ?? $price['input'] ?? null,
+                    'output_price' => $info->outputPrice ?? $price['output'] ?? null,
                     'supports_vision' => $info->supportsVision,
                     'supports_images' => $info->supportsImages,
                     'supports_reasoning' => $info->supportsReasoning,

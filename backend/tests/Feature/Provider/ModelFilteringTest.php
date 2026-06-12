@@ -50,6 +50,11 @@ class ModelFilteringTest extends TestCase
         $this->assertDatabaseHas('models', ['model_key' => 'gpt-4o']);
         $this->assertDatabaseMissing('models', ['model_key' => 'text-embedding-3-small']);
         $this->assertDatabaseMissing('models', ['model_key' => 'some-reranker-v2']);
+
+        // Pricing applied from the maintained reference at sync time.
+        $gpt4o = AiModel::where('model_key', 'gpt-4o')->firstOrFail();
+        $this->assertSame('0.002500', $gpt4o->input_price);
+        $this->assertSame('0.010000', $gpt4o->output_price);
     }
 
     public function test_default_judge_skips_non_chat_models(): void

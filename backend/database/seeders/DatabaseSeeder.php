@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(ProviderCatalogSeeder::class);
+        $this->call(ModelPricingSeeder::class); // backfill prices on any synced models
 
         // Demo login: demo@amiw.test / password (idempotent — auto-creates a
         // workspace with the user as owner, like a real signup).
