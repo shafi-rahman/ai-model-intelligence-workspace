@@ -123,3 +123,63 @@ export interface Comparison {
   created_at: string
   latest_run?: ComparisonRun
 }
+
+export interface PromptVersion {
+  id: string
+  version: number
+  body: string
+  variables: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface PromptTemplate {
+  id: string
+  name: string
+  category: string | null
+  visibility: 'private' | 'team' | 'organization'
+  created_by: string
+  created_at: string
+  current_version?: PromptVersion | null
+  versions?: PromptVersion[]
+}
+
+export interface ReportSummary {
+  totals: { requests: number; tokens: number; cost: number }
+  by_provider: { provider: string; requests: number; tokens: number; cost: number }[]
+  top_models: { model: string; requests: number; cost: number }[]
+}
+
+export interface UsageRow {
+  label: string
+  requests: number
+  tokens: number
+  cost: number
+}
+
+export interface BenchmarkResultRow {
+  model_id: string
+  model_name: string
+  provider_name: string
+  requests: number
+  successes: number
+  errors: number
+  avg_latency_ms: number
+  total_tokens: number
+  total_cost: number
+}
+
+export interface BenchmarkRun {
+  id: string
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  results: BenchmarkResultRow[] | null
+  ran_at: string | null
+  created_at: string
+}
+
+export interface Benchmark {
+  id: string
+  name: string
+  config: { prompts: string[]; model_ids: string[] }
+  created_at: string
+  runs?: BenchmarkRun[]
+}

@@ -6,6 +6,9 @@ const nav = [
   { to: '/providers', label: 'Providers', icon: '⚿' },
   { to: '/chats', label: 'Chats', icon: '💬' },
   { to: '/comparisons', label: 'Comparisons', icon: '⊞' },
+  { to: '/prompts', label: 'Prompt Library', icon: '◳' },
+  { to: '/benchmarks', label: 'Benchmarks', icon: '⊟' },
+  { to: '/reports', label: 'Reports', icon: '◔' },
 ]
 </script>
 
