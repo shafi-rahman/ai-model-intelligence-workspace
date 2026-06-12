@@ -8,6 +8,7 @@ use App\Modules\PromptLibrary\Http\Controllers\PromptTemplateController;
 use App\Modules\Provider\Http\Controllers\ModelController;
 use App\Modules\Provider\Http\Controllers\ProviderController;
 use App\Modules\Provider\Http\Controllers\ProviderKeyController;
+use App\Modules\Reporting\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -53,6 +54,11 @@ Route::prefix('v1')->group(function () {
             Route::patch('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'update']);
             Route::delete('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'destroy']);
             Route::post('prompt-templates/{promptTemplate}/versions', [PromptTemplateController::class, 'storeVersion']);
+
+            // Reporting.
+            Route::get('reports/summary', [ReportController::class, 'summary']);
+            Route::get('reports/usage', [ReportController::class, 'usage']);
+            Route::get('reports/usage.csv', [ReportController::class, 'usageCsv']);
         });
     });
 });
