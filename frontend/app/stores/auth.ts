@@ -13,6 +13,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => !!token.value)
 
+  /** Whether the current user has a permission in their active org. */
+  function can(permission: string): boolean {
+    return user.value?.permissions?.includes(permission) ?? false
+  }
+
   async function register(payload: {
     name: string
     email: string
@@ -54,5 +59,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { token, user, isAuthenticated, register, login, fetchUser, logout }
+  return { token, user, isAuthenticated, can, register, login, fetchUser, logout }
 })

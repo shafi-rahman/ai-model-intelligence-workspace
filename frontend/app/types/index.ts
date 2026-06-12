@@ -9,7 +9,25 @@ export interface User {
   id: string
   name: string
   email: string
+  role: string | null
+  permissions: string[]
   current_organization: Organization | null
+}
+
+export interface Member {
+  id: string
+  name: string
+  email: string
+  role: string
+  joined_at: string | null
+  is_owner: boolean
+}
+
+export interface BillingStatus {
+  configured: boolean
+  plan: string
+  subscription: { plan: string; status: string | null; active: boolean; seats: number; ends_at: string | null } | null
+  available_plans: { plan: string; priced: boolean }[]
 }
 
 export interface Provider {

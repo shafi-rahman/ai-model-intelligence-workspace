@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const auth = useAuthStore()
 
-const nav = [
+const allNav = [
   { to: '/', label: 'Dashboard', icon: '◧' },
   { to: '/providers', label: 'Providers', icon: '⚿' },
   { to: '/chats', label: 'Chats', icon: '💬' },
@@ -9,7 +9,12 @@ const nav = [
   { to: '/prompts', label: 'Prompt Library', icon: '◳' },
   { to: '/benchmarks', label: 'Benchmarks', icon: '⊟' },
   { to: '/reports', label: 'Reports', icon: '◔' },
+  { to: '/team', label: 'Team', icon: '◇' },
+  { to: '/billing', label: 'Billing', icon: '◈', permission: 'manage_billing' },
 ]
+
+// Hide items the user's role can't access.
+const nav = computed(() => allNav.filter((i) => !i.permission || auth.can(i.permission)))
 </script>
 
 <template>
