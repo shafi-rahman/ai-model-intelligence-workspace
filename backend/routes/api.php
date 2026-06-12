@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Auth\Http\Controllers\AuthController;
+use App\Modules\Benchmark\Http\Controllers\BenchmarkController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Chat\Http\Controllers\ChatMessageController;
 use App\Modules\Comparison\Http\Controllers\ComparisonController;
@@ -54,6 +55,12 @@ Route::prefix('v1')->group(function () {
             Route::patch('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'update']);
             Route::delete('prompt-templates/{promptTemplate}', [PromptTemplateController::class, 'destroy']);
             Route::post('prompt-templates/{promptTemplate}/versions', [PromptTemplateController::class, 'storeVersion']);
+
+            // Benchmarking.
+            Route::get('benchmarks', [BenchmarkController::class, 'index']);
+            Route::post('benchmarks', [BenchmarkController::class, 'store']);
+            Route::get('benchmarks/{benchmark}', [BenchmarkController::class, 'show']);
+            Route::post('benchmarks/{benchmark}/run', [BenchmarkController::class, 'run']);
 
             // Reporting.
             Route::get('reports/summary', [ReportController::class, 'summary']);
