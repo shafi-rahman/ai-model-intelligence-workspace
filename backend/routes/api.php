@@ -2,6 +2,7 @@
 
 use App\Modules\Auth\Http\Controllers\AuthController;
 use App\Modules\Benchmark\Http\Controllers\BenchmarkController;
+use App\Modules\Billing\Http\Controllers\BillingController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Chat\Http\Controllers\ChatMessageController;
 use App\Modules\Comparison\Http\Controllers\ComparisonController;
@@ -17,6 +18,9 @@ Route::prefix('v1')->group(function () {
     // Public auth endpoints.
     Route::post('auth/register', [AuthController::class, 'register']);
     Route::post('auth/login', [AuthController::class, 'login']);
+
+    // Public Stripe webhook (signature-verified, no auth/tenant).
+    Route::post('billing/webhook', [BillingController::class, 'webhook']);
 
     // Authenticated endpoints.
     Route::middleware('auth:sanctum')->group(function () {
@@ -42,6 +46,13 @@ Route::prefix('v1')->group(function () {
                 Route::post('organization/members', [OrganizationMemberController::class, 'store']);
                 Route::patch('organization/members/{user}', [OrganizationMemberController::class, 'updateRole']);
                 Route::delete('organization/members/{user}', [OrganizationMemberController::class, 'destroy']);
+            });
+
+            // Billing (owner-only).
+            Route::middleware('permission:manage_billing')->group(function () {
+                Route::get('billing', [BillingController::class, 'status']);
+                Route::post('billing/checkout', [BillingController::class, 'checkout']);
+                Route::post('billing/portal', [BillingController::class, 'portal']);
             });
 
             // Chat workspace.

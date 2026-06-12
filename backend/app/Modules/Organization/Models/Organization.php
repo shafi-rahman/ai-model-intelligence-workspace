@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Organization\Models;
 
 use App\Models\User;
+use App\Modules\Billing\Models\Subscription;
 use App\Modules\Organization\Enums\Plan;
 use App\Modules\Project\Models\Project;
 use App\Modules\Provider\Models\ProviderKey;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -22,7 +24,7 @@ class Organization extends Model
 {
     use HasUuids, SoftDeletes;
 
-    protected $fillable = ['name', 'slug', 'owner_id', 'plan', 'settings'];
+    protected $fillable = ['name', 'slug', 'owner_id', 'plan', 'settings', 'stripe_customer_id'];
 
     protected function casts(): array
     {
@@ -35,6 +37,11 @@ class Organization extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class);
     }
 
     /** Members + their RBAC role via the organization_user pivot. */
