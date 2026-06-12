@@ -3,6 +3,8 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Modules\Organization\Enums\Permission;
+use App\Modules\Organization\Enums\Role;
 use App\Modules\Organization\Models\Organization;
 use App\Modules\Provider\Models\ProviderKey;
 use Database\Factories\UserFactory;
@@ -61,5 +63,30 @@ class User extends Authenticatable
     public function providerKeys(): HasMany
     {
         return $this->hasMany(ProviderKey::class, 'owner_user_id');
+    }
+
+    /** The user's role in their active organization, if any. */
+    public function roleInCurrentOrg(): ?Role
+    {
+        if (! $this->current_organization_id) {
+            return null;
+        }
+
+        $membership = $this->organizations()
+            ->where('organizations.id', $this->current_organization_id)
+            ->first();
+
+        return $membership ? Role::from($membership->pivot->role) : null;
+    }
+
+    /** @return array<int, Permission> */
+    public function permissionsInCurrentOrg(): array
+    {
+        return $this->roleInCurrentOrg()?->permissions() ?? [];
+    }
+
+    public function hasPermissionInCurrentOrg(Permission $permission): bool
+    {
+        return $this->roleInCurrentOrg()?->hasPermission($permission) ?? false;
     }
 }

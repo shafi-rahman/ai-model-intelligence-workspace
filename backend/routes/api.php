@@ -5,6 +5,7 @@ use App\Modules\Benchmark\Http\Controllers\BenchmarkController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Chat\Http\Controllers\ChatMessageController;
 use App\Modules\Comparison\Http\Controllers\ComparisonController;
+use App\Modules\Organization\Http\Controllers\OrganizationMemberController;
 use App\Modules\PromptLibrary\Http\Controllers\PromptTemplateController;
 use App\Modules\Provider\Http\Controllers\ModelController;
 use App\Modules\Provider\Http\Controllers\ProviderController;
@@ -34,6 +35,14 @@ Route::prefix('v1')->group(function () {
             Route::post('provider-keys/{providerKey}/sync-models', [ProviderKeyController::class, 'syncModels']);
 
             Route::get('models', [ModelController::class, 'index']);
+
+            // Organization members & RBAC.
+            Route::get('organization/members', [OrganizationMemberController::class, 'index']);
+            Route::middleware('permission:manage_team')->group(function () {
+                Route::post('organization/members', [OrganizationMemberController::class, 'store']);
+                Route::patch('organization/members/{user}', [OrganizationMemberController::class, 'updateRole']);
+                Route::delete('organization/members/{user}', [OrganizationMemberController::class, 'destroy']);
+            });
 
             // Chat workspace.
             Route::get('chats', [ChatController::class, 'index']);
@@ -65,7 +74,8 @@ Route::prefix('v1')->group(function () {
             // Reporting.
             Route::get('reports/summary', [ReportController::class, 'summary']);
             Route::get('reports/usage', [ReportController::class, 'usage']);
-            Route::get('reports/usage.csv', [ReportController::class, 'usageCsv']);
+            Route::get('reports/usage.csv', [ReportController::class, 'usageCsv'])
+                ->middleware('permission:export_reports');
         });
     });
 });

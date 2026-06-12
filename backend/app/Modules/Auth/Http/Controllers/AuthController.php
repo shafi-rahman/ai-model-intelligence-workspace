@@ -68,6 +68,8 @@ class AuthController
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'role' => $user->roleInCurrentOrg()?->value,
+            'permissions' => array_map(fn ($p) => $p->value, $user->permissionsInCurrentOrg()),
             'current_organization' => $user->currentOrganization ? [
                 'id' => $user->currentOrganization->id,
                 'name' => $user->currentOrganization->name,
