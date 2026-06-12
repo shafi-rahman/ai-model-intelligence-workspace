@@ -6,6 +6,7 @@ use App\Modules\Billing\Http\Controllers\BillingController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Chat\Http\Controllers\ChatMessageController;
 use App\Modules\Comparison\Http\Controllers\ComparisonController;
+use App\Modules\Organization\Http\Controllers\AuditLogController;
 use App\Modules\Organization\Http\Controllers\OrganizationMemberController;
 use App\Modules\PromptLibrary\Http\Controllers\PromptTemplateController;
 use App\Modules\Provider\Http\Controllers\ModelController;
@@ -47,6 +48,9 @@ Route::prefix('v1')->group(function () {
                 Route::patch('organization/members/{user}', [OrganizationMemberController::class, 'updateRole']);
                 Route::delete('organization/members/{user}', [OrganizationMemberController::class, 'destroy']);
             });
+
+            // Audit trail (owner/admin).
+            Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('permission:manage_team');
 
             // Billing (owner-only).
             Route::middleware('permission:manage_billing')->group(function () {
