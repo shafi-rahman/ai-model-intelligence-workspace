@@ -83,7 +83,7 @@ class OpenAiDriver implements ProviderDriver
         $usage = $response->json('usage', []);
 
         return new ChatResponse(
-            text: $choice['message']['content'] ?? '',
+            text: $this->contentToText($choice['message']['content'] ?? ''),
             finishReason: $this->mapFinishReason($choice['finish_reason'] ?? 'stop'),
             usage: new Usage(
                 inputTokens: (int) ($usage['prompt_tokens'] ?? 0),
@@ -214,6 +214,25 @@ class OpenAiDriver implements ProviderDriver
         }, $message->parts);
 
         return ['role' => $message->role, 'content' => $content];
+    }
+
+    /**
+     * Normalize assistant content to plain text. Most providers return a string, but
+     * some (e.g. multimodal/omni models) return an array of typed parts.
+     */
+    private function contentToText(mixed $content): string
+    {
+        if (is_string($content)) {
+            return $content;
+        }
+
+        if (is_array($content)) {
+            return collect($content)
+                ->map(fn ($part) => is_array($part) ? ($part['text'] ?? '') : (is_string($part) ? $part : ''))
+                ->implode('');
+        }
+
+        return '';
     }
 
     private function mapFinishReason(string $reason): string
