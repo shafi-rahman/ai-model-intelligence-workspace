@@ -4,6 +4,7 @@ const auth = useAuthStore()
 const allNav = [
   { to: '/', label: 'Dashboard', icon: '◧' },
   { to: '/providers', label: 'Providers', icon: '⚿' },
+  { to: '/models', label: 'Models', icon: '◍' },
   { to: '/chats', label: 'Chats', icon: '💬' },
   { to: '/comparisons', label: 'Comparisons', icon: '⊞' },
   { to: '/prompts', label: 'Prompt Library', icon: '◳' },

@@ -23,6 +23,7 @@ use App\Modules\Provider\Exceptions\ProviderException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * OpenAI driver (also the template for OpenAI-compatible providers). Implements
@@ -59,7 +60,23 @@ class OpenAiDriver implements ProviderDriver
 
     public function chat(ChatRequest $req, ProviderContext $ctx): ChatResponse
     {
-        $response = $this->client($ctx)->post('/chat/completions', $this->chatPayload($req));
+        $startedAt = microtime(true);
+        Log::info('provider.request', ['model' => $req->modelKey, 'base_url' => $ctx->baseUrl, 'endpoint' => '/chat/completions']);
+
+        try {
+            $response = $this->client($ctx)->post('/chat/completions', $this->chatPayload($req));
+        } catch (\Throwable $e) {
+            Log::warning('provider.error', [
+                'model' => $req->modelKey, 'ms' => (int) ((microtime(true) - $startedAt) * 1000),
+                'error' => $e->getMessage(),
+            ]);
+            throw $e;
+        }
+
+        Log::info('provider.response', [
+            'model' => $req->modelKey, 'status' => $response->status(),
+            'ms' => (int) ((microtime(true) - $startedAt) * 1000),
+        ]);
         $this->throwIfError($response);
 
         $choice = $response->json('choices.0', []);

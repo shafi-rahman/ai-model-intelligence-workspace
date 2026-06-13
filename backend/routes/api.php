@@ -40,6 +40,8 @@ Route::prefix('v1')->group(function () {
             Route::post('provider-keys/{providerKey}/sync-models', [ProviderKeyController::class, 'syncModels']);
 
             Route::get('models', [ModelController::class, 'index']);
+            Route::get('model-selection', [ModelController::class, 'selection']);
+            Route::put('model-selection', [ModelController::class, 'updateSelection'])->middleware('permission:manage_providers');
 
             // Organization members & RBAC.
             Route::get('organization/members', [OrganizationMemberController::class, 'index']);

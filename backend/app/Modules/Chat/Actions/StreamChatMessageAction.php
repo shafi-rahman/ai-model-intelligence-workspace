@@ -64,7 +64,11 @@ final class StreamChatMessageAction
 
         $modelKey = $resolved['model']->model_key;
         $startedAt = microtime(true);
-        Log::info('chat.stream.start', ['chat' => $chat->id, 'user' => $user->id, 'model' => $modelKey]);
+        $prompt = collect($parts)->pluck('text')->filter()->implode(' ');
+        Log::info('chat.stream.start', [
+            'chat' => $chat->id, 'user' => $user->id, 'model' => $modelKey,
+            'query' => mb_substr($prompt, 0, 200),
+        ]);
 
         $broadcast(fn () => ResponseStarted::dispatch($chat->id, $assistant->id));
 
@@ -121,6 +125,7 @@ final class StreamChatMessageAction
         Log::info('chat.stream.completed', [
             'chat' => $chat->id, 'model' => $modelKey, 'latency_ms' => $latencyMs,
             'input_tokens' => $usage->inputTokens, 'output_tokens' => $usage->outputTokens,
+            'response' => mb_substr($text, 0, 200),
         ]);
 
         $broadcast(fn () => ResponseCompleted::dispatch($chat->id, $assistant->id, $text, $usage->inputTokens, $usage->outputTokens));

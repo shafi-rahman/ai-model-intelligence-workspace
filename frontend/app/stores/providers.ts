@@ -6,7 +6,9 @@ export const useProvidersStore = defineStore('providers', () => {
 
   const catalog = ref<Provider[]>([])
   const keys = ref<ProviderKey[]>([])
-  const models = ref<AiModel[]>([])
+  const models = ref<AiModel[]>([]) // selected models (for pickers)
+  const allModels = ref<AiModel[]>([]) // full catalog (for the selection screen)
+  const selectedIds = ref<string[]>([])
 
   async function loadCatalog() {
     catalog.value = (await api<{ data: Provider[] }>('/providers')).data
@@ -18,6 +20,19 @@ export const useProvidersStore = defineStore('providers', () => {
 
   async function loadModels() {
     models.value = (await api<{ data: AiModel[] }>('/models')).data
+  }
+
+  async function loadAllModels() {
+    allModels.value = (await api<{ data: AiModel[] }>('/models?all=1')).data
+  }
+
+  async function loadSelection() {
+    selectedIds.value = (await api<{ model_ids: string[] }>('/model-selection')).model_ids
+  }
+
+  async function saveSelection(ids: string[]) {
+    selectedIds.value = (await api<{ model_ids: string[] }>('/model-selection', { method: 'PUT', body: { model_ids: ids } })).model_ids
+    await loadModels()
   }
 
   async function addKey(payload: { provider_id: string; label: string; key: string }) {
@@ -45,7 +60,8 @@ export const useProvidersStore = defineStore('providers', () => {
   }
 
   return {
-    catalog, keys, models,
-    loadCatalog, loadKeys, loadModels, addKey, deleteKey, testKey, syncModels,
+    catalog, keys, models, allModels, selectedIds,
+    loadCatalog, loadKeys, loadModels, loadAllModels, loadSelection, saveSelection,
+    addKey, deleteKey, testKey, syncModels,
   }
 })
