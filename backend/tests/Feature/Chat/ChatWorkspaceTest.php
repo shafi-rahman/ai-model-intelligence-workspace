@@ -175,4 +175,24 @@ class ChatWorkspaceTest extends TestCase
 
         Queue::assertPushed(StreamChatResponseJob::class);
     }
+
+    public function test_streaming_action_surfaces_provider_errors(): void
+    {
+        Event::fake([ResponseStarted::class, ResponseCompleted::class]);
+        Http::fake(['*/chat/completions' => Http::response(['error' => ['message' => 'model not found']], 404)]);
+
+        ['user' => $user, 'modelId' => $modelId, 'orgId' => $orgId] = $this->setupTenant('streamerr@amiw.test');
+        app(TenantContext::class)->set($orgId);
+        $chat = Chat::create(['created_by' => $user->id, 'model_id' => $modelId, 'title' => 'E']);
+
+        // Should NOT throw — the error is recorded on the assistant message.
+        app(StreamChatMessageAction::class)->execute($user, $chat, [['type' => 'text', 'text' => 'hi']]);
+
+        $assistant = $chat->messages()->where('role', 'assistant')->firstOrFail();
+        $this->assertStringContainsString('⚠️', $assistant->content[0]['text']);
+        $this->assertSame(0, $assistant->output_tokens); // marks it "done" for polling
+        Event::assertDispatched(ResponseCompleted::class, 1);
+
+        app(TenantContext::class)->forget();
+    }
 }

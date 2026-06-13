@@ -14,6 +14,7 @@ use App\Modules\Chat\Support\ChatProviderResolver;
 use App\Modules\Provider\DTOs\ChatRequest;
 use App\Modules\Provider\DTOs\Usage;
 use App\Modules\Provider\Enums\StreamChunkType;
+use App\Modules\Provider\Exceptions\ProviderException;
 use App\Modules\Reporting\Support\UsageRecorder;
 use Illuminate\Support\Facades\Log;
 
@@ -61,22 +62,45 @@ final class StreamChatMessageAction
             }
         };
 
+        $modelKey = $resolved['model']->model_key;
+        $startedAt = microtime(true);
+        Log::info('chat.stream.start', ['chat' => $chat->id, 'user' => $user->id, 'model' => $modelKey]);
+
         $broadcast(fn () => ResponseStarted::dispatch($chat->id, $assistant->id));
 
         $text = '';
         $usage = null;
         $index = 0;
-        $startedAt = microtime(true);
 
-        foreach ($resolved['driver']->stream($request, $resolved['context']) as $chunk) {
-            if ($chunk->type === StreamChunkType::Delta && $chunk->deltaText !== null) {
-                $text .= $chunk->deltaText;
-                $delta = $chunk->deltaText;
-                $i = $index++;
-                $broadcast(fn () => ResponseChunkReceived::dispatch($chat->id, $assistant->id, $delta, $i));
-            } elseif ($chunk->type === StreamChunkType::Usage && $chunk->usage !== null) {
-                $usage = $chunk->usage;
+        try {
+            foreach ($resolved['driver']->stream($request, $resolved['context']) as $chunk) {
+                if ($chunk->type === StreamChunkType::Delta && $chunk->deltaText !== null) {
+                    $text .= $chunk->deltaText;
+                    $delta = $chunk->deltaText;
+                    $i = $index++;
+                    $broadcast(fn () => ResponseChunkReceived::dispatch($chat->id, $assistant->id, $delta, $i));
+                } elseif ($chunk->type === StreamChunkType::Usage && $chunk->usage !== null) {
+                    $usage = $chunk->usage;
+                }
             }
+        } catch (\Throwable $e) {
+            // Surface provider/transport failures to the chat instead of spinning
+            // forever. output_tokens=0 lets the SPA's polling treat it as "done".
+            $latencyMs = (int) ((microtime(true) - $startedAt) * 1000);
+            $message = $e instanceof ProviderException ? $e->error->message : 'Could not reach the model provider.';
+            Log::warning('chat.stream.failed', [
+                'chat' => $chat->id, 'model' => $modelKey, 'latency_ms' => $latencyMs,
+                'error' => $e->getMessage(),
+            ]);
+
+            $assistant->update([
+                'content' => [['type' => 'text', 'text' => "⚠️ {$message}"]],
+                'output_tokens' => 0,
+                'latency_ms' => $latencyMs,
+            ]);
+            $broadcast(fn () => ResponseCompleted::dispatch($chat->id, $assistant->id, "⚠️ {$message}", 0, 0));
+
+            return $assistant;
         }
 
         $latencyMs = (int) ((microtime(true) - $startedAt) * 1000);
@@ -93,6 +117,11 @@ final class StreamChatMessageAction
 
         $log = $this->usage->record($user, $resolved['model'], $usage, $assistant, $latencyMs);
         $assistant->update(['usage_log_id' => $log->id]);
+
+        Log::info('chat.stream.completed', [
+            'chat' => $chat->id, 'model' => $modelKey, 'latency_ms' => $latencyMs,
+            'input_tokens' => $usage->inputTokens, 'output_tokens' => $usage->outputTokens,
+        ]);
 
         $broadcast(fn () => ResponseCompleted::dispatch($chat->id, $assistant->id, $text, $usage->inputTokens, $usage->outputTokens));
 
