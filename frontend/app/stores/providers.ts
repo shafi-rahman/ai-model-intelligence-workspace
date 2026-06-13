@@ -59,9 +59,13 @@ export const useProvidersStore = defineStore('providers', () => {
     await loadModels()
   }
 
+  async function testModel(id: string) {
+    return await api<{ ok: boolean; ms?: number; error?: string }>(`/models/${id}/test`, { method: 'POST' })
+  }
+
   return {
     catalog, keys, models, allModels, selectedIds,
     loadCatalog, loadKeys, loadModels, loadAllModels, loadSelection, saveSelection,
-    addKey, deleteKey, testKey, syncModels,
+    addKey, deleteKey, testKey, syncModels, testModel,
   }
 })

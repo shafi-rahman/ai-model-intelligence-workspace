@@ -9,6 +9,8 @@ const checked = ref<Set<string>>(new Set())
 const q = ref('')
 const saving = ref(false)
 const flash = ref('')
+const testing = ref(false)
+const results = ref<Record<string, { state: 'testing' | 'ok' | 'fail'; ms?: number; error?: string }>>({})
 
 await useAsyncData('models-page', async () => {
   await Promise.all([store.loadAllModels(), store.loadSelection()])
@@ -49,6 +51,27 @@ async function save() {
     saving.value = false
   }
 }
+
+/** Ping each checked model with a tiny call; flag the dead ones. */
+async function testAll() {
+  testing.value = true
+  flash.value = ''
+  try {
+    for (const id of [...checked.value]) {
+      results.value = { ...results.value, [id]: { state: 'testing' } }
+      try {
+        const r = await store.testModel(id)
+        results.value = { ...results.value, [id]: r.ok ? { state: 'ok', ms: r.ms } : { state: 'fail', error: r.error } }
+      } catch {
+        results.value = { ...results.value, [id]: { state: 'fail', error: 'request failed' } }
+      }
+    }
+    const failed = Object.values(results.value).filter((r) => r.state === 'fail').length
+    flash.value = failed ? `Done — ${failed} model(s) failed (see ✗ below).` : 'All selected models responded ✓'
+  } finally {
+    testing.value = false
+  }
+}
 </script>
 
 <template>
@@ -61,10 +84,16 @@ async function save() {
           <span class="font-medium text-slate-700">{{ checked.size }} selected</span> of {{ store.allModels.length }}.
         </p>
       </div>
-      <button v-if="canManage" :disabled="saving"
-        class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50" @click="save">
-        {{ saving ? 'Saving…' : 'Save selection' }}
-      </button>
+      <div class="flex gap-2">
+        <button :disabled="testing || !checked.size"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50" @click="testAll">
+          {{ testing ? 'Testing…' : `Test selected (${checked.size})` }}
+        </button>
+        <button v-if="canManage" :disabled="saving"
+          class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50" @click="save">
+          {{ saving ? 'Saving…' : 'Save selection' }}
+        </button>
+      </div>
     </div>
 
     <p v-if="flash" class="mt-4 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700">{{ flash }}</p>
@@ -86,7 +115,10 @@ async function save() {
           class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs"
           :class="checked.has(m.id) ? 'border-brand-300 bg-brand-50/50' : 'border-slate-200'">
           <input type="checkbox" :checked="checked.has(m.id)" :disabled="!canManage" class="rounded" @change="toggle(m.id)">
-          <span class="truncate text-slate-700">{{ m.model_key }}</span>
+          <span class="flex-1 truncate text-slate-700">{{ m.model_key }}</span>
+          <span v-if="results[m.id]?.state === 'testing'" class="text-slate-400">…</span>
+          <span v-else-if="results[m.id]?.state === 'ok'" class="shrink-0 text-green-600" :title="results[m.id].ms + 'ms'">✓ {{ results[m.id].ms }}ms</span>
+          <span v-else-if="results[m.id]?.state === 'fail'" class="shrink-0 text-red-600" :title="results[m.id].error">✗</span>
         </label>
       </div>
     </div>

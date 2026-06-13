@@ -42,6 +42,7 @@ Route::prefix('v1')->group(function () {
             Route::get('models', [ModelController::class, 'index']);
             Route::get('model-selection', [ModelController::class, 'selection']);
             Route::put('model-selection', [ModelController::class, 'updateSelection'])->middleware('permission:manage_providers');
+            Route::post('models/{model}/test', [ModelController::class, 'test']);
 
             // Organization members & RBAC.
             Route::get('organization/members', [OrganizationMemberController::class, 'index']);
