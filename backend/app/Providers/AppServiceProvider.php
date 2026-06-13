@@ -5,7 +5,6 @@ namespace App\Providers;
 use App\Modules\Organization\Support\TenantContext;
 use App\Modules\Provider\Contracts\ProviderConnectionTester;
 use App\Modules\Provider\Support\DriverConnectionTester;
-use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -29,7 +28,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Authorize websocket channels with a bearer token (SPA frontend).
-        Broadcast::routes(['middleware' => ['auth:sanctum']]);
+        // Broadcasting auth route + channels registered via withBroadcasting()
+        // (auth:sanctum) in bootstrap/app.php.
     }
 }
