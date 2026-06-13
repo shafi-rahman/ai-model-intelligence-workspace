@@ -75,7 +75,8 @@ class ModelController
         $startedAt = microtime(true);
         try {
             $driver = $factory->for($aiModel->provider);
-            $context = $factory->contextFor($aiModel->provider, $key->encrypted_key, timeout: 20);
+            // 60s bar — room for large/cold-starting models without false-flagging.
+            $context = $factory->contextFor($aiModel->provider, $key->encrypted_key, timeout: 60);
             $driver->chat(new ChatRequest($aiModel->model_key, [Message::text('user', 'Reply with: ok')], maxTokens: 5), $context);
 
             return response()->json(['ok' => true, 'ms' => (int) ((microtime(true) - $startedAt) * 1000)]);
