@@ -58,7 +58,7 @@ class ProviderDriverFactory
         return $this->container->make($class);
     }
 
-    public function contextFor(Provider $provider, #[\SensitiveParameter] string $apiKey, int $timeout = 60): ProviderContext
+    public function contextFor(Provider $provider, #[\SensitiveParameter] string $apiKey, int $timeout = 180): ProviderContext
     {
         return new ProviderContext(
             apiKey: $apiKey,
