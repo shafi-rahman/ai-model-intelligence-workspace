@@ -30,7 +30,6 @@ final class GenerateComparisonResult
     public function execute(User $user, ComparisonResult $result): void
     {
         $model = $result->model;
-        $prompt = $result->run->comparison->prompt;
 
         $key = $user->providerKeys()
             ->where('provider_id', $model->provider_id)
@@ -48,7 +47,7 @@ final class GenerateComparisonResult
 
         $driver = $this->factory->for($model->provider);
         $context = $this->factory->contextFor($model->provider, $key->encrypted_key);
-        $request = new ChatRequest($model->model_key, [Message::text('user', $prompt)]);
+        $request = new ChatRequest($model->model_key, $this->history($result));
 
         $startedAt = microtime(true);
         try {
@@ -75,5 +74,38 @@ final class GenerateComparisonResult
                 'latency_ms' => $latencyMs,
             ]);
         }
+    }
+
+    /**
+     * This model's own conversation thread: every prior turn's prompt + this model's
+     * reply, ending with the current turn's prompt. Lets each model continue its own
+     * conversation across turns.
+     *
+     * @return array<int, Message>
+     */
+    private function history(ComparisonResult $result): array
+    {
+        $run = $result->run;
+        $modelId = $result->model_id;
+
+        $turns = $run->comparison->runs()
+            ->where('created_at', '<=', $run->created_at)
+            ->orderBy('created_at')
+            ->with(['results' => fn ($q) => $q->where('model_id', $modelId)])
+            ->get();
+
+        $messages = [];
+        foreach ($turns as $turn) {
+            $messages[] = Message::text('user', (string) $turn->prompt);
+
+            if ($turn->id !== $run->id) {
+                $prior = $turn->results->first();
+                if ($prior && $prior->response) {
+                    $messages[] = Message::text('assistant', $prior->response);
+                }
+            }
+        }
+
+        return $messages;
     }
 }

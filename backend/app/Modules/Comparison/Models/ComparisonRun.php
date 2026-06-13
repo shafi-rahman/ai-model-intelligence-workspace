@@ -17,7 +17,7 @@ class ComparisonRun extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['comparison_id', 'status', 'winner_result_id', 'consensus', 'started_at', 'completed_at'];
+    protected $fillable = ['comparison_id', 'prompt', 'status', 'winner_result_id', 'consensus', 'started_at', 'completed_at'];
 
     protected function casts(): array
     {

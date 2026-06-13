@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Comparison\Http\Controllers;
 
+use App\Modules\Comparison\Actions\AddComparisonTurn;
 use App\Modules\Comparison\Actions\CreateComparison;
 use App\Modules\Comparison\Enums\ComparisonResultStatus;
 use App\Modules\Comparison\Http\Requests\StoreComparisonRequest;
@@ -39,10 +40,24 @@ class ComparisonController
     public function show(Request $request, string $comparison): JsonResource
     {
         $model = Comparison::where('created_by', $request->user()->id)
-            ->with(['latestRun.results.model.provider', 'latestRun.results.judgeResult'])
+            ->with([
+                'runs.results.model.provider', 'runs.results.judgeResult',
+                'latestRun.results.model.provider', 'latestRun.results.judgeResult',
+            ])
             ->findOrFail($comparison);
 
         return ComparisonResource::make($model);
+    }
+
+    /** Send a follow-up turn — fans the message out to all models with their threads. */
+    public function message(Request $request, string $comparison, AddComparisonTurn $action): JsonResponse
+    {
+        $request->validate(['message' => ['required', 'string', 'max:50000']]);
+
+        $model = Comparison::where('created_by', $request->user()->id)->findOrFail($comparison);
+        $action->execute($request->user(), $model, (string) $request->string('message'));
+
+        return response()->json(['channel' => "comparison.{$model->id}", 'message' => 'Turn started.'], 202);
     }
 
     /** Judge the latest run + generate consensus (Phase 3). */

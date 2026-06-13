@@ -23,6 +23,7 @@ class ComparisonResource extends JsonResource
             'model_ids' => $this->model_ids,
             'created_at' => $this->created_at,
             'latest_run' => new ComparisonRunResource($this->whenLoaded('latestRun')),
+            'runs' => ComparisonRunResource::collection($this->whenLoaded('runs')),
         ];
     }
 }

@@ -74,6 +74,7 @@ Route::prefix('v1')->group(function () {
             Route::get('comparisons', [ComparisonController::class, 'index']);
             Route::post('comparisons', [ComparisonController::class, 'store']);
             Route::get('comparisons/{comparison}', [ComparisonController::class, 'show']);
+            Route::post('comparisons/{comparison}/messages', [ComparisonController::class, 'message']);
             Route::post('comparisons/{comparison}/judge', [ComparisonController::class, 'judge']);
 
             // Prompt Library.

@@ -1,62 +1,77 @@
 <script setup lang="ts">
+import type { ComparisonResult, ComparisonRun } from '~/types'
+
 definePageMeta({ middleware: 'auth' })
 
 const route = useRoute()
 const store = useComparisonStore()
 const id = route.params.id as string
 
+const input = ref('')
 const judging = ref(false)
 const error = ref('')
 let timer: ReturnType<typeof setInterval> | null = null
 
-await useAsyncData(`comparison-${id}`, async () => {
-  await store.loadComparison(id)
-  return true
-})
+await useAsyncData(`comparison-${id}`, () => store.loadComparison(id).then(() => true))
 
-const run = computed(() => store.current?.latest_run ?? null)
-const results = computed(() => run.value?.results ?? [])
-const completedCount = computed(() => results.value.filter((r) => r.status === 'completed').length)
-const canJudge = computed(() =>
-  !store.isRunning.value && completedCount.value >= 2 && !store.isJudged.value)
-const isTie = computed(() => store.isJudged.value && !run.value?.winner_result_id)
+const latest = computed(() => store.run)
+const completedCount = computed(() => (latest.value?.results ?? []).filter((r) => r.status === 'completed').length)
+const canJudge = computed(() => !store.isRunning && completedCount.value >= 2 && !store.isJudged)
+const isTie = computed(() => store.isJudged && !latest.value?.winner_result_id)
+const busy = computed(() => store.isRunning || judging.value)
 
-function shouldStopPolling(): boolean {
-  if (store.isRunning.value) return false
-  // Stopped generating; keep polling only while a judging pass is in flight.
-  return !judging.value || !!run.value?.consensus
+function resultFor(turn: ComparisonRun, modelId: string): ComparisonResult | undefined {
+  return turn.results?.find((r) => r.model_id === modelId)
+}
+
+// Flattened transcript: each turn → its prompt + a cell per model column.
+const transcript = computed(() => store.runs.map((turn) => ({
+  id: turn.id,
+  prompt: turn.prompt,
+  consensus: turn.consensus,
+  winnerId: turn.winner_result_id,
+  cells: store.columns.map((col) => ({ col, result: resultFor(turn, col.model_id) ?? null })),
+})))
+
+function shouldStop(): boolean {
+  if (store.isRunning) return false
+  return !judging.value || !!latest.value?.consensus
 }
 
 async function poll() {
   await store.loadComparison(id)
-  if (run.value?.consensus) judging.value = false
-  if (shouldStopPolling() && timer) {
-    clearInterval(timer)
-    timer = null
-  }
+  if (latest.value?.consensus) judging.value = false
+  if (shouldStop() && timer) { clearInterval(timer); timer = null }
 }
-
-function ensurePolling() {
-  if (!timer) timer = setInterval(poll, 1500)
-}
+function ensurePolling() { if (!timer) timer = setInterval(poll, 1500) }
 
 onMounted(() => {
-  if (!shouldStopPolling()) ensurePolling()
-
+  if (!shouldStop()) ensurePolling()
   const { $echo } = useNuxtApp() as unknown as { $echo?: any }
-  if ($echo) {
-    $echo.private(`comparison.${id}`)
-      .listen('.comparison.result', () => store.loadComparison(id))
-      .listen('.comparison.completed', () => store.loadComparison(id))
-      .listen('.comparison.judged', () => store.loadComparison(id))
-  }
+  $echo?.private(`comparison.${id}`)
+    .listen('.comparison.result', () => store.loadComparison(id))
+    .listen('.comparison.completed', () => store.loadComparison(id))
+    .listen('.comparison.judged', () => store.loadComparison(id))
 })
-
 onUnmounted(() => {
   if (timer) clearInterval(timer)
   const { $echo } = useNuxtApp() as unknown as { $echo?: any }
   $echo?.leave(`comparison.${id}`)
 })
+
+async function send() {
+  const msg = input.value.trim()
+  if (!msg || busy.value) return
+  input.value = ''
+  error.value = ''
+  try {
+    await store.sendTurn(id, msg)
+    await store.loadComparison(id)
+    ensurePolling()
+  } catch (e: any) {
+    error.value = e?.data?.message || 'Could not send.'
+  }
+}
 
 async function runJudge() {
   error.value = ''
@@ -71,10 +86,8 @@ async function runJudge() {
 }
 
 const statusColor: Record<string, string> = {
-  pending: 'bg-slate-100 text-slate-500',
-  streaming: 'bg-blue-100 text-blue-700',
-  completed: 'bg-green-100 text-green-700',
-  error: 'bg-red-100 text-red-700',
+  pending: 'bg-slate-100 text-slate-500', streaming: 'bg-blue-100 text-blue-700',
+  completed: 'bg-green-100 text-green-700', error: 'bg-red-100 text-red-700',
 }
 const metrics = ['accuracy', 'completeness', 'reasoning', 'structure', 'creativity'] as const
 </script>
@@ -86,95 +99,81 @@ const metrics = ['accuracy', 'completeness', 'reasoning', 'structure', 'creativi
       <div class="mt-1 flex items-start justify-between gap-4">
         <div>
           <h1 class="font-semibold text-slate-900">{{ store.current?.title || 'Comparison' }}</h1>
-          <p class="mt-0.5 max-w-2xl text-sm text-slate-500">{{ store.current?.prompt }}</p>
+          <p class="text-xs text-slate-400">{{ store.columns.map((c) => c.model_name).join(' · ') }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-3">
           <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-            {{ run?.status }}<span v-if="store.isRunning"> · generating…</span>
+            {{ latest?.status }}<span v-if="store.isRunning"> · generating…</span>
           </span>
           <span v-if="isTie" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">Tie</span>
-          <button
-            v-if="canJudge" :disabled="judging"
-            class="rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-            @click="runJudge"
-          >
-            {{ judging ? 'Judging…' : 'Judge responses' }}
+          <button v-if="canJudge" :disabled="judging"
+            class="rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50" @click="runJudge">
+            {{ judging ? 'Judging…' : 'Judge latest' }}
           </button>
-          <span v-else-if="judging" class="text-xs text-slate-400">Judging…</span>
         </div>
       </div>
       <p v-if="error" class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
     </header>
 
-    <!-- Grid -->
-    <div class="flex-1 overflow-auto p-6">
-      <div class="flex gap-4" :style="{ minWidth: `${results.length * 19}rem` }">
-        <div
-          v-for="r in results" :key="r.id"
-          class="flex w-72 shrink-0 flex-col rounded-xl border bg-white"
-          :class="run?.winner_result_id === r.id ? 'border-brand-500 ring-2 ring-brand-200' : 'border-slate-200'"
-        >
-          <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <div>
-              <p class="text-sm font-semibold text-slate-800">{{ r.model_name }}</p>
-              <p class="text-xs text-slate-400">{{ r.provider_name }}</p>
+    <!-- Conversation transcript -->
+    <div class="flex-1 overflow-auto px-6 py-6">
+      <div v-for="(turn, ti) in transcript" :key="turn.id" class="mb-8">
+        <!-- user prompt -->
+        <div class="mb-3 flex justify-end">
+          <div class="max-w-2xl rounded-2xl bg-brand-600 px-4 py-2 text-sm text-white">{{ turn.prompt }}</div>
+        </div>
+        <!-- per-model answers for this turn -->
+        <div class="flex gap-4" :style="{ minWidth: `${store.columns.length * 19}rem` }">
+          <div
+            v-for="cell in turn.cells" :key="cell.col.model_id"
+            class="flex w-72 shrink-0 flex-col rounded-xl border bg-white"
+            :class="turn.winnerId && cell.result?.id === turn.winnerId ? 'border-brand-500 ring-2 ring-brand-200' : 'border-slate-200'"
+          >
+            <div class="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+              <div class="truncate">
+                <p class="truncate text-xs font-semibold text-slate-800">{{ cell.col.model_name }}</p>
+                <p v-if="ti === 0" class="truncate text-[11px] text-slate-400">{{ cell.col.provider_name }}</p>
+              </div>
+              <span v-if="turn.winnerId && cell.result?.id === turn.winnerId" title="Winner">🏆</span>
+              <span v-else-if="cell.result" class="rounded-full px-2 py-0.5 text-[10px] font-medium" :class="statusColor[cell.result.status]">
+                {{ cell.result.status }}
+              </span>
             </div>
-            <span v-if="run?.winner_result_id === r.id" title="Winner">🏆</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="statusColor[r.status]">{{ r.status }}</span>
-          </div>
-
-          <div class="flex-1 px-4 py-3">
-            <p v-if="r.status === 'error'" class="text-sm text-red-600">{{ r.error?.message }}</p>
-            <p v-else-if="r.status === 'completed'" class="whitespace-pre-wrap text-sm text-slate-700">{{ r.response }}</p>
-            <p v-else class="text-sm text-slate-400">Waiting…</p>
-          </div>
-
-          <!-- Judge score -->
-          <div v-if="r.judge" class="border-t border-slate-100 px-4 py-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-slate-500">Judge score</span>
-              <span class="text-lg font-bold text-brand-600">{{ r.judge.overall }}</span>
-            </div>
-            <div class="mt-2 space-y-1">
-              <div v-for="m in metrics" :key="m" class="flex items-center gap-2">
-                <span class="w-20 text-[11px] capitalize text-slate-400">{{ m }}</span>
-                <div class="h-1.5 flex-1 rounded-full bg-slate-100">
-                  <div class="h-1.5 rounded-full bg-brand-400" :style="{ width: `${r.judge[m]}%` }" />
+            <div class="flex-1 px-4 py-3 text-sm">
+              <p v-if="cell.result?.status === 'error'" class="text-red-600">{{ cell.result.error?.message }}</p>
+              <p v-else-if="cell.result?.status === 'completed'" class="whitespace-pre-wrap text-slate-700">{{ cell.result.response }}</p>
+              <p v-else class="text-slate-400">…</p>
+              <div v-if="cell.result?.judge" class="mt-2 border-t border-slate-100 pt-2">
+                <div class="flex items-center justify-between"><span class="text-[11px] text-slate-500">Score</span><span class="font-bold text-brand-600">{{ cell.result.judge.overall }}</span></div>
+                <div v-for="m in metrics" :key="m" class="mt-1 flex items-center gap-1">
+                  <span class="w-16 text-[10px] capitalize text-slate-400">{{ m }}</span>
+                  <div class="h-1 flex-1 rounded-full bg-slate-100"><div class="h-1 rounded-full bg-brand-400" :style="{ width: `${cell.result.judge[m]}%` }" /></div>
                 </div>
               </div>
+              <div v-if="cell.result?.status === 'completed'" class="mt-2 text-[10px] text-slate-400">
+                ${{ Number(cell.result.cost ?? 0).toFixed(4) }} · {{ cell.result.latency_ms ?? '—' }}ms · {{ (cell.result.input_tokens ?? 0) + (cell.result.output_tokens ?? 0) }} tok
+              </div>
             </div>
-            <p v-if="r.judge.self_judged" class="mt-2 text-[11px] text-amber-600">⚠ judged by same provider</p>
-            <p class="mt-2 text-[11px] italic text-slate-400">{{ r.judge.rationale }}</p>
-          </div>
-
-          <!-- Metrics footer -->
-          <div class="grid grid-cols-3 gap-1 border-t border-slate-100 px-4 py-2 text-center text-[11px] text-slate-500">
-            <div><span class="block font-medium text-slate-700">${{ Number(r.cost ?? 0).toFixed(4) }}</span>cost</div>
-            <div><span class="block font-medium text-slate-700">{{ r.latency_ms ?? '—' }}ms</span>latency</div>
-            <div><span class="block font-medium text-slate-700">{{ (r.input_tokens ?? 0) + (r.output_tokens ?? 0) }}</span>tokens</div>
           </div>
         </div>
-      </div>
-
-      <!-- Consensus -->
-      <div v-if="run?.consensus" class="mt-6 max-w-3xl rounded-xl border border-slate-200 bg-white p-6">
-        <h2 class="font-semibold text-slate-800">Consensus</h2>
-        <p class="mt-2 whitespace-pre-wrap text-sm text-slate-700">{{ run.consensus.combined_answer }}</p>
-
-        <div v-if="run.consensus.shared_insights.length" class="mt-4">
-          <p class="text-xs font-medium text-slate-500">Shared insights</p>
-          <ul class="mt-1 list-disc pl-5 text-sm text-slate-600">
-            <li v-for="(s, i) in run.consensus.shared_insights" :key="i">{{ s }}</li>
-          </ul>
-        </div>
-
-        <div v-if="run.consensus.missing_information.length" class="mt-4">
-          <p class="text-xs font-medium text-slate-500">Missing information</p>
-          <ul class="mt-1 list-disc pl-5 text-sm text-slate-600">
-            <li v-for="(s, i) in run.consensus.missing_information" :key="i">{{ s }}</li>
-          </ul>
+        <!-- consensus for this turn -->
+        <div v-if="turn.consensus" class="mt-3 max-w-3xl rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p class="text-xs font-medium text-slate-500">Consensus</p>
+          <p class="mt-1 whitespace-pre-wrap text-sm text-slate-700">{{ turn.consensus.combined_answer }}</p>
         </div>
       </div>
+    </div>
+
+    <!-- Composer: follow-up turn -->
+    <div class="border-t border-slate-200 bg-white px-6 py-4">
+      <form class="flex gap-3" @submit.prevent="send">
+        <input v-model="input" :placeholder="busy ? 'Generating…' : 'Ask all models a follow-up…'" :disabled="busy"
+          class="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm focus:border-brand-500 focus:ring-brand-500">
+        <button type="submit" :disabled="busy || !input.trim()"
+          class="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+          Send
+        </button>
+      </form>
     </div>
   </div>
 </template>

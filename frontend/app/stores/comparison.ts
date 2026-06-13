@@ -9,9 +9,15 @@ export const useComparisonStore = defineStore('comparison', () => {
   const comparisons = ref<Comparison[]>([])
   const current = ref<Comparison | null>(null)
 
-  const run = computed(() => current.value?.latest_run ?? null)
+  const runs = computed(() => current.value?.runs ?? [])
+  const run = computed(() => current.value?.latest_run ?? runs.value.at(-1) ?? null)
   const isRunning = computed(() => !run.value || !TERMINAL.includes(run.value.status))
   const isJudged = computed(() => (run.value?.results ?? []).some((r) => r.judge))
+
+  // Stable column order (model identity) taken from the first turn's results.
+  const columns = computed(() => (runs.value[0]?.results ?? []).map((r) => ({
+    model_id: r.model_id, model_name: r.model_name, provider_name: r.provider_name,
+  })))
 
   async function loadComparisons() {
     comparisons.value = (await api<{ data: Comparison[] }>('/comparisons')).data
@@ -26,6 +32,10 @@ export const useComparisonStore = defineStore('comparison', () => {
     current.value = (await api<{ data: Comparison }>(`/comparisons/${id}`)).data
   }
 
+  async function sendTurn(id: string, message: string) {
+    await api(`/comparisons/${id}/messages`, { method: 'POST', body: { message } })
+  }
+
   async function judge(id: string, judgeModelId?: string) {
     await api(`/comparisons/${id}/judge`, {
       method: 'POST',
@@ -33,5 +43,5 @@ export const useComparisonStore = defineStore('comparison', () => {
     })
   }
 
-  return { comparisons, current, run, isRunning, isJudged, loadComparisons, createComparison, loadComparison, judge }
+  return { comparisons, current, run, runs, columns, isRunning, isJudged, loadComparisons, createComparison, loadComparison, sendTurn, judge }
 })

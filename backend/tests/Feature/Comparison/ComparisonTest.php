@@ -139,6 +139,33 @@ class ComparisonTest extends TestCase
         $this->assertSame(['completed', 'error'], $statuses);
     }
 
+    public function test_follow_up_turn_continues_each_models_thread(): void
+    {
+        Http::fake(['*/chat/completions' => Http::response($this->okResponse())]);
+        ['token' => $token, 'modelIds' => $modelIds] = $this->setupTenant('turns@amiw.test');
+
+        $id = $this->withToken($token)->postJson('/api/v1/comparisons', [
+            'prompt' => 'First question.', 'model_ids' => $modelIds,
+        ])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/comparisons/{$id}/messages", ['message' => 'Second question.'])
+            ->assertStatus(202);
+
+        $res = $this->withToken($token)->getJson("/api/v1/comparisons/{$id}")->assertOk();
+        $runs = $res->json('data.runs');
+        $this->assertCount(2, $runs);
+        $this->assertSame('First question.', $runs[0]['prompt']);
+        $this->assertSame('Second question.', $runs[1]['prompt']);
+        $this->assertSame('completed', $runs[1]['status']);
+
+        // The 2nd turn must include each model's prior reply (own thread continued).
+        Http::assertSent(function ($request) {
+            $roles = array_column($request->data()['messages'] ?? [], 'role');
+
+            return in_array('assistant', $roles, true) && count($roles) >= 3;
+        });
+    }
+
     public function test_run_fails_when_user_has_no_key(): void
     {
         ['token' => $token, 'modelIds' => $modelIds, 'user' => $user] = $this->setupTenant('nokey@amiw.test');

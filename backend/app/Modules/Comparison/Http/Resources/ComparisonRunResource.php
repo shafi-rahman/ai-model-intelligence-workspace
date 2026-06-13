@@ -18,6 +18,7 @@ class ComparisonRunResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'prompt' => $this->prompt,
             'status' => $this->status->value,
             'winner_result_id' => $this->winner_result_id,
             'consensus' => $this->consensus,

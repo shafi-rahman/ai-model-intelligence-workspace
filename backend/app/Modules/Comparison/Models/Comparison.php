@@ -29,9 +29,10 @@ class Comparison extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** Conversation turns, oldest first. */
     public function runs(): HasMany
     {
-        return $this->hasMany(ComparisonRun::class);
+        return $this->hasMany(ComparisonRun::class)->orderBy('created_at');
     }
 
     public function latestRun(): HasOne

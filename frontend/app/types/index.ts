@@ -125,6 +125,7 @@ export interface Consensus {
 
 export interface ComparisonRun {
   id: string
+  prompt: string | null
   status: 'queued' | 'running' | 'partial' | 'completed' | 'failed'
   winner_result_id: string | null
   consensus: Consensus | null
@@ -140,6 +141,7 @@ export interface Comparison {
   model_ids: string[]
   created_at: string
   latest_run?: ComparisonRun
+  runs?: ComparisonRun[]
 }
 
 export interface PromptVersion {
