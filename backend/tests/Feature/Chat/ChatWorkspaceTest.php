@@ -139,13 +139,10 @@ class ChatWorkspaceTest extends TestCase
     public function test_streaming_action_broadcasts_ordered_events_and_persists(): void
     {
         Event::fake([ResponseStarted::class, ResponseChunkReceived::class, ResponseCompleted::class]);
-        $sse = implode("\n", [
-            'data: {"choices":[{"delta":{"content":"Hel"}}]}',
-            'data: {"choices":[{"delta":{"content":"lo"}}]}',
-            'data: {"choices":[{"delta":{}}],"usage":{"prompt_tokens":7,"completion_tokens":3}}',
-            'data: [DONE]', '',
-        ]);
-        Http::fake(['*/chat/completions' => Http::response($sse, 200)]);
+        Http::fake(['*/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Hello'], 'finish_reason' => 'stop']],
+            'usage' => ['prompt_tokens' => 7, 'completion_tokens' => 3],
+        ])]);
 
         ['user' => $user, 'modelId' => $modelId, 'orgId' => $orgId] = $this->setupTenant('stream@amiw.test');
 
@@ -156,7 +153,7 @@ class ChatWorkspaceTest extends TestCase
         app(StreamChatMessageAction::class)->execute($user, $chat, [['type' => 'text', 'text' => 'hi']]);
 
         Event::assertDispatched(ResponseStarted::class, 1);
-        Event::assertDispatched(ResponseChunkReceived::class, 2);
+        Event::assertDispatched(ResponseChunkReceived::class, 1); // buffered → one delta
         Event::assertDispatched(ResponseCompleted::class, 1);
 
         $assistant = $chat->messages()->where('role', 'assistant')->firstOrFail();

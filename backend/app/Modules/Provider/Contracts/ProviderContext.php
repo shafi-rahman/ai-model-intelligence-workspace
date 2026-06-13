@@ -15,7 +15,8 @@ final readonly class ProviderContext
         public string $apiKey,
         public string $organizationId,
         public ?string $baseUrl = null,
-        public int $timeoutSeconds = 60,
+        // Generous default — reasoning models can take well over a minute to reply.
+        public int $timeoutSeconds = 180,
         public ?string $idempotencyKey = null,
     ) {}
 }

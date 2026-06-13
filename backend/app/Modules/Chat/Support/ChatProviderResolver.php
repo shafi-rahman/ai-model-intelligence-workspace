@@ -62,7 +62,16 @@ final class ChatProviderResolver
         return $chat->messages()
             ->orderBy('created_at')
             ->get()
+            // Skip empty turns (e.g. assistant placeholders from interrupted streams)
+            // so they don't pollute the model's context.
+            ->reject(fn (Message $m): bool => trim($this->textOf($m)) === '')
             ->map(fn (Message $m): ProviderMessage => new ProviderMessage($m->role, $m->content ?? []))
+            ->values()
             ->all();
+    }
+
+    private function textOf(Message $message): string
+    {
+        return collect($message->content ?? [])->pluck('text')->filter()->implode('');
     }
 }

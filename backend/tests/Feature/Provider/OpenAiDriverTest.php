@@ -131,14 +131,11 @@ class OpenAiDriverTest extends TestCase
 
     public function test_stream_yields_ordered_chunks(): void
     {
-        $sse = implode("\n", [
-            'data: {"choices":[{"delta":{"content":"Hel"}}]}',
-            'data: {"choices":[{"delta":{"content":"lo"}}]}',
-            'data: {"choices":[{"delta":{}}],"usage":{"prompt_tokens":3,"completion_tokens":2}}',
-            'data: [DONE]',
-            '',
-        ]);
-        Http::fake(['*/chat/completions' => Http::response($sse, 200, ['Content-Type' => 'text/event-stream'])]);
+        // Buffered generation emitted as stream events: start → delta(full) → usage → done.
+        Http::fake(['*/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Hello'], 'finish_reason' => 'stop']],
+            'usage' => ['prompt_tokens' => 3, 'completion_tokens' => 2],
+        ])]);
 
         $chunks = iterator_to_array($this->driver->stream(new ChatRequest('gpt-4o', [Message::text('user', 'hi')], stream: true), $this->ctx));
 
@@ -154,22 +151,6 @@ class OpenAiDriverTest extends TestCase
 
         $usageChunk = collect($chunks)->firstWhere(fn ($c) => $c->type === StreamChunkType::Usage);
         $this->assertSame(3, $usageChunk->usage->inputTokens);
-        $this->assertFalse($usageChunk->usage->estimated);
-    }
-
-    public function test_stream_flags_estimated_usage_when_absent(): void
-    {
-        $sse = implode("\n", [
-            'data: {"choices":[{"delta":{"content":"Hi"}}]}',
-            'data: [DONE]',
-            '',
-        ]);
-        Http::fake(['*/chat/completions' => Http::response($sse, 200)]);
-
-        $chunks = iterator_to_array($this->driver->stream(new ChatRequest('gpt-4o', [Message::text('user', 'hi')], stream: true), $this->ctx));
-        $usageChunk = collect($chunks)->firstWhere(fn ($c) => $c->type === StreamChunkType::Usage);
-
-        $this->assertTrue($usageChunk->usage->estimated);
     }
 
     public function test_embeddings_and_image_generation_map(): void

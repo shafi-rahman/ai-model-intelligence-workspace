@@ -54,7 +54,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    command: php artisan queue:work --queue=high,default,comparison,benchmark,reporting
+    command: php artisan queue:work --queue=high,default,comparison,benchmark,reporting --timeout=210 --tries=1
     volumes:
       - ./backend:/var/www/html
     depends_on:

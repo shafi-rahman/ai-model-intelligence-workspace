@@ -23,7 +23,6 @@ use App\Modules\Provider\Exceptions\ProviderException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Psr\Http\Message\StreamInterface;
 
 /**
  * OpenAI driver (also the template for OpenAI-compatible providers). Implements
@@ -84,51 +83,24 @@ class OpenAiDriver implements ProviderDriver
         return $this->chat($req, $ctx);
     }
 
-    /** @return iterable<StreamChunk> */
+    /**
+     * Emits the reply as StreamChunk events. Uses a buffered (curl) request — true
+     * incremental SSE depends on the host's HTTP stream transport (Guzzle stream
+     * mode), which isn't reliable everywhere; the buffered path works universally and
+     * keeps the StreamChunk contract so real SSE can be slotted in per-environment.
+     *
+     * @return iterable<StreamChunk>
+     */
     public function stream(ChatRequest $req, ProviderContext $ctx): iterable
     {
-        $payload = $this->chatPayload($req);
-        $payload['stream'] = true;
-        $payload['stream_options'] = ['include_usage' => true];
-
-        $response = $this->client($ctx)->withOptions(['stream' => true])
-            ->post('/chat/completions', $payload);
-        $this->throwIfError($response);
-
         yield StreamChunk::start();
 
-        $usage = null;
-        foreach ($this->readSseLines($response->toPsrResponse()->getBody()) as $line) {
-            $line = trim($line);
-            if ($line === '' || ! str_starts_with($line, 'data:')) {
-                continue;
-            }
+        $response = $this->chat($req, $ctx);
 
-            $data = trim(substr($line, strlen('data:')));
-            if ($data === '[DONE]') {
-                break;
-            }
-
-            $json = json_decode($data, true);
-            if (! is_array($json)) {
-                continue;
-            }
-
-            $delta = $json['choices'][0]['delta']['content'] ?? null;
-            if (is_string($delta) && $delta !== '') {
-                yield StreamChunk::delta($delta);
-            }
-
-            if (isset($json['usage']['prompt_tokens'])) {
-                $usage = new Usage(
-                    inputTokens: (int) $json['usage']['prompt_tokens'],
-                    outputTokens: (int) ($json['usage']['completion_tokens'] ?? 0),
-                );
-            }
+        if ($response->text !== '') {
+            yield StreamChunk::delta($response->text);
         }
-
-        // If the provider omitted usage, flag it as estimated (Spec 02 §3).
-        yield StreamChunk::usage($usage ?? new Usage(0, 0, estimated: true));
+        yield StreamChunk::usage($response->usage);
         yield StreamChunk::done();
     }
 
@@ -265,25 +237,5 @@ class OpenAiDriver implements ProviderDriver
             providerCode: is_string($providerCode) ? $providerCode : null,
             raw: $body,
         ));
-    }
-
-    /**
-     * Yield raw SSE lines from a (possibly chunked) response body.
-     *
-     * @return \Generator<string>
-     */
-    private function readSseLines(StreamInterface $body): \Generator
-    {
-        $buffer = '';
-        while (! $body->eof()) {
-            $buffer .= $body->read(8192);
-            while (($pos = strpos($buffer, "\n")) !== false) {
-                yield substr($buffer, 0, $pos);
-                $buffer = substr($buffer, $pos + 1);
-            }
-        }
-        if ($buffer !== '') {
-            yield $buffer;
-        }
     }
 }
