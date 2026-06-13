@@ -13,7 +13,7 @@ export const useChatStore = defineStore('chat', () => {
     chats.value = (await api<{ data: Chat[] }>('/chats')).data
   }
 
-  async function createChat(payload: { title?: string; model_id: string }) {
+  async function createChat(payload: { title?: string; model_id?: string }) {
     const res = await api<{ data: Chat }>('/chats', { method: 'POST', body: payload })
     await loadChats()
     return res.data
@@ -22,6 +22,12 @@ export const useChatStore = defineStore('chat', () => {
   async function loadChat(id: string) {
     current.value = (await api<{ data: Chat }>(`/chats/${id}`)).data
     messages.value = current.value.messages ?? []
+  }
+
+  /** Switch the chat's model mid-conversation. */
+  async function updateModel(id: string, modelId: string) {
+    await api(`/chats/${id}`, { method: 'PATCH', body: { model_id: modelId } })
+    if (current.value) current.value.model_id = modelId
   }
 
   function pushLocalUser(chatId: string, text: string) {
@@ -131,5 +137,5 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  return { chats, current, messages, sending, loadChats, createChat, loadChat, sendMessage, streamMessage }
+  return { chats, current, messages, sending, loadChats, createChat, loadChat, updateModel, sendMessage, streamMessage }
 })

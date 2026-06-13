@@ -40,6 +40,16 @@ class ChatController
         return ChatResource::make($model->load('messages'));
     }
 
+    /** Switch the chat's model (mid-conversation). */
+    public function update(Request $request, string $chat): JsonResource
+    {
+        $request->validate(['model_id' => ['required', 'uuid', 'exists:models,id']]);
+        $model = $this->resolveOwnedChat($request, $chat);
+        $model->update(['model_id' => $request->string('model_id')]);
+
+        return ChatResource::make($model->fresh());
+    }
+
     private function resolveOwnedChat(Request $request, string $id): Chat
     {
         return Chat::where('created_by', $request->user()->id)->findOrFail($id);

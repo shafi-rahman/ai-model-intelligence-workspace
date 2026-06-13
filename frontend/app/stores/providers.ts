@@ -55,8 +55,10 @@ export const useProvidersStore = defineStore('providers', () => {
   }
 
   async function syncModels(keyId: string) {
-    await api(`/provider-keys/${keyId}/sync-models`, { method: 'POST' })
-    await loadModels()
+    // Syncs ALL of the provider's models into the catalog; returns how many.
+    const res = await api<{ data: AiModel[] }>(`/provider-keys/${keyId}/sync-models`, { method: 'POST' })
+    await Promise.all([loadModels(), loadAllModels()])
+    return res.data.length
   }
 
   async function testModel(id: string) {

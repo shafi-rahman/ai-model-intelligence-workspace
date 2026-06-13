@@ -66,6 +66,7 @@ Route::prefix('v1')->group(function () {
             Route::get('chats', [ChatController::class, 'index']);
             Route::post('chats', [ChatController::class, 'store']);
             Route::get('chats/{chat}', [ChatController::class, 'show']);
+            Route::patch('chats/{chat}', [ChatController::class, 'update']);
             Route::post('chats/{chat}/messages', [ChatMessageController::class, 'store']);
             Route::post('chats/{chat}/messages/stream', [ChatMessageController::class, 'stream']);
 

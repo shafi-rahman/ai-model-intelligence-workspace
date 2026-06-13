@@ -176,6 +176,19 @@ class ChatWorkspaceTest extends TestCase
         Queue::assertPushed(StreamChatResponseJob::class);
     }
 
+    public function test_chat_can_be_created_without_model_then_switched(): void
+    {
+        ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('switch@amiw.test');
+
+        // Create with no model selected yet.
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['title' => 'later'])
+            ->assertCreated()->assertJsonPath('data.model_id', null)->json('data.id');
+
+        // Pick (or switch) the model mid-chat.
+        $this->withToken($token)->patchJson("/api/v1/chats/{$chatId}", ['model_id' => $modelId])
+            ->assertOk()->assertJsonPath('data.model_id', $modelId);
+    }
+
     public function test_streaming_action_surfaces_provider_errors(): void
     {
         Event::fake([ResponseStarted::class, ResponseCompleted::class]);

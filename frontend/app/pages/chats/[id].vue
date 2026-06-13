@@ -5,6 +5,7 @@ definePageMeta({ middleware: 'auth' })
 
 const route = useRoute()
 const chat = useChatStore()
+const providers = useProvidersStore()
 const chatId = route.params.id as string
 
 const input = ref('')
@@ -13,9 +14,15 @@ const error = ref('')
 const scroller = ref<HTMLElement | null>(null)
 
 await useAsyncData(`chat-${chatId}`, async () => {
-  await chat.loadChat(chatId)
+  await Promise.all([chat.loadChat(chatId), providers.loadModels()])
   return true
 })
+
+const modelId = computed({
+  get: () => chat.current?.model_id ?? '',
+  set: (id: string) => { if (id) chat.updateModel(chatId, id) },
+})
+const hasModel = computed(() => !!chat.current?.model_id)
 
 function textOf(m: Message): string {
   return m.content?.map((p) => p.text ?? '').join('') ?? ''
@@ -51,14 +58,25 @@ async function send() {
         <NuxtLink to="/chats" class="text-xs text-slate-400 hover:underline">← Chats</NuxtLink>
         <h1 class="font-semibold text-slate-900">{{ chat.current?.title || 'Untitled chat' }}</h1>
       </div>
-      <label class="flex items-center gap-2 text-xs text-slate-500">
-        <input v-model="useStreaming" type="checkbox" class="rounded"> Stream
-      </label>
+      <div class="flex items-center gap-3">
+        <select v-model="modelId"
+          class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:border-brand-500 focus:ring-brand-500"
+          :class="{ 'border-amber-400': !hasModel }">
+          <option value="" disabled>Select a model…</option>
+          <option v-for="m in providers.models" :key="m.id" :value="m.id">{{ m.provider?.name }} · {{ m.name }}</option>
+        </select>
+        <label class="flex items-center gap-2 text-xs text-slate-500">
+          <input v-model="useStreaming" type="checkbox" class="rounded"> Stream
+        </label>
+      </div>
     </header>
 
     <!-- Messages -->
     <div ref="scroller" class="flex-1 space-y-4 overflow-y-auto px-6 py-6">
-      <p v-if="!chat.messages.length" class="mt-10 text-center text-sm text-slate-400">
+      <p v-if="!hasModel" class="mt-10 text-center text-sm text-amber-600">
+        Pick a model above to start. You can switch models any time during the chat.
+      </p>
+      <p v-else-if="!chat.messages.length" class="mt-10 text-center text-sm text-slate-400">
         Send a message to start the conversation.
       </p>
       <div
@@ -81,9 +99,9 @@ async function send() {
     <div class="border-t border-slate-200 bg-white px-6 py-4">
       <p v-if="error" class="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
       <form class="flex gap-3" @submit.prevent="send">
-        <input v-model="input" placeholder="Type a message…" :disabled="chat.sending"
+        <input v-model="input" :placeholder="hasModel ? 'Type a message…' : 'Select a model first…'" :disabled="chat.sending || !hasModel"
           class="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm focus:border-brand-500 focus:ring-brand-500">
-        <button type="submit" :disabled="chat.sending || !input.trim()"
+        <button type="submit" :disabled="chat.sending || !input.trim() || !hasModel"
           class="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
           {{ chat.sending ? 'Sending…' : 'Send' }}
         </button>

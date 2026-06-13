@@ -44,8 +44,8 @@ async function sync(id: string) {
   busy.value = id
   flash.value = ''
   try {
-    await store.syncModels(id)
-    flash.value = `Synced — ${store.models.length} models available.`
+    const count = await store.syncModels(id)
+    flash.value = `Synced ${count} models into the catalog. Choose which appear in chat under Models.`
   } catch (e: any) {
     flash.value = e?.data?.message || 'Sync failed.'
   } finally {

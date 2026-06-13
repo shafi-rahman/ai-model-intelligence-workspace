@@ -20,7 +20,8 @@ class StoreChatRequest extends FormRequest
     {
         return [
             'title' => ['nullable', 'string', 'max:255'],
-            'model_id' => ['required', 'uuid', 'exists:models,id'],
+            // Optional — the model is chosen (and switchable) inside the chat.
+            'model_id' => ['nullable', 'uuid', 'exists:models,id'],
             'project_id' => ['nullable', 'uuid', 'exists:projects,id'],
         ];
     }
