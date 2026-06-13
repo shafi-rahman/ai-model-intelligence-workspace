@@ -222,17 +222,32 @@ class OpenAiDriver implements ProviderDriver
      */
     private function contentToText(mixed $content): string
     {
+        // A string that is itself a parts-array JSON (some omni models emit this).
         if (is_string($content)) {
+            $trimmed = trim($content);
+            if (str_starts_with($trimmed, '[{')) {
+                $decoded = json_decode($trimmed, true);
+                if (is_array($decoded) && isset($decoded[0]['type'])) {
+                    return $this->partsToText($decoded);
+                }
+            }
+
             return $content;
         }
 
         if (is_array($content)) {
-            return collect($content)
-                ->map(fn ($part) => is_array($part) ? ($part['text'] ?? '') : (is_string($part) ? $part : ''))
-                ->implode('');
+            return $this->partsToText($content);
         }
 
         return '';
+    }
+
+    /** @param  array<int, mixed>  $parts */
+    private function partsToText(array $parts): string
+    {
+        return collect($parts)
+            ->map(fn ($part) => is_array($part) ? ($part['text'] ?? '') : (is_string($part) ? $part : ''))
+            ->implode('');
     }
 
     private function mapFinishReason(string $reason): string

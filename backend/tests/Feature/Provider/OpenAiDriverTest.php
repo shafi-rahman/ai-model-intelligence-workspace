@@ -72,6 +72,19 @@ class OpenAiDriverTest extends TestCase
         $this->assertSame('print("Hello")', $res->text);
     }
 
+    public function test_chat_unwraps_parts_array_returned_as_a_string(): void
+    {
+        // Some omni models emit the parts array as a literal JSON string.
+        Http::fake(['*/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => '[{"type": "text", "text": "12"}]'], 'finish_reason' => 'stop']],
+            'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1],
+        ])]);
+
+        $res = $this->driver->chat(new ChatRequest('nemotron-omni', [Message::text('user', 'hi')]), $this->ctx);
+
+        $this->assertSame('12', $res->text);
+    }
+
     public function test_plain_text_message_sends_string_content(): void
     {
         Http::fake(['*/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'x'], 'finish_reason' => 'stop']], 'usage' => []])]);
