@@ -13,8 +13,10 @@ use App\Modules\Chat\Jobs\StreamChatResponseJob;
 use App\Modules\Chat\Models\Chat;
 use App\Modules\Chat\Models\Message;
 use App\Modules\Organization\Support\TenantContext;
+use App\Modules\Provider\Enums\ProviderKeyStatus;
 use App\Modules\Provider\Models\AiModel;
 use App\Modules\Provider\Models\Provider;
+use App\Modules\Provider\Models\ProviderKey;
 use App\Modules\Reporting\Models\CostLog;
 use Database\Seeders\ProviderCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -230,13 +232,35 @@ class ChatWorkspaceTest extends TestCase
     {
         ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('switch@amiw.test');
 
-        // Create with no model selected yet.
+        // No Groq key → no default model; the user picks one.
         $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['title' => 'later'])
             ->assertCreated()->assertJsonPath('data.model_id', null)->json('data.id');
 
         // Pick (or switch) the model mid-chat.
         $this->withToken($token)->patchJson("/api/v1/chats/{$chatId}", ['model_id' => $modelId])
             ->assertOk()->assertJsonPath('data.model_id', $modelId);
+    }
+
+    public function test_new_chat_defaults_to_a_groq_model_when_key_present(): void
+    {
+        ['token' => $token, 'user' => $user] = $this->setupTenant('groqdefault@amiw.test');
+
+        // Give the user an active Groq key + a Groq model.
+        $groqId = (string) Provider::where('key', 'groq')->value('id');
+        ProviderKey::create([
+            'organization_id' => $user->current_organization_id,
+            'provider_id' => $groqId,
+            'owner_user_id' => $user->id,
+            'label' => 'g', 'encrypted_key' => 'gsk_test', 'last_four' => 'test',
+            'status' => ProviderKeyStatus::Active->value,
+        ]);
+        $groqModelId = AiModel::create([
+            'provider_id' => $groqId, 'model_key' => 'llama-3.3-70b-versatile', 'name' => 'llama-3.3-70b-versatile',
+        ])->id;
+
+        // Created with no model_id → defaults to the Groq model.
+        $this->withToken($token)->postJson('/api/v1/chats', ['title' => 'auto'])
+            ->assertCreated()->assertJsonPath('data.model_id', $groqModelId);
     }
 
     public function test_streaming_action_surfaces_provider_errors(): void
