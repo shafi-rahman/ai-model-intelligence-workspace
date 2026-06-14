@@ -3,6 +3,7 @@
 services:
   postgres:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: amiw
       POSTGRES_USER: amiw
@@ -20,6 +21,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
       # Host port 6380 (6379 is commonly taken); containers still talk on 6379.
       - "6380:6379"
@@ -33,6 +35,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    restart: unless-stopped
     # Migrate + seed (both idempotent) on startup, then serve. Postgres is healthy
     # before this runs (see depends_on).
     command: sh -c "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=8000"
@@ -49,12 +52,19 @@ services:
     # No env_file: Laravel reads the mounted .env directly. Injecting it as real OS
     # env vars shadows phpunit.xml's test DB and risks wiping the dev DB on test runs.
 
-  # Queue worker for the comparison/benchmark/reporting queues (PRD §12).
+  # Queue workers for chat/comparison/benchmark/reporting (PRD §12). Runs several
+  # self-healing workers: 'high' (chat) is drained first so it stays responsive
+  # while comparison fan-outs run in parallel. Each worker respawns if it exits,
+  # and the container restarts if the whole thing dies.
   queue:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    command: php artisan queue:work --queue=high,default,comparison,benchmark,reporting --timeout=210 --tries=1
+    restart: unless-stopped
+    command: >
+      sh -c "for i in 1 2 3 4; do
+        (while true; do php artisan queue:work --queue=high,default,comparison,benchmark,reporting --timeout=210 --tries=1 --max-jobs=500 --rest=0.2 || sleep 1; done) &
+      done; wait"
     volumes:
       - ./backend:/var/www/html
     depends_on:
@@ -66,6 +76,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    restart: unless-stopped
     command: php artisan reverb:start --host=0.0.0.0 --port=8080
     ports:
       # Reverb websocket on host 8303; container still listens on 8080.
@@ -79,6 +90,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    restart: unless-stopped
     command: npm run dev -- --host 0.0.0.0 --port 3000
     ports:
       # UI on host 8301 (8301-sequence); container dev server on 3000.

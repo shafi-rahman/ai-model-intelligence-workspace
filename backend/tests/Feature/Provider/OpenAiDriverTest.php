@@ -13,6 +13,7 @@ use App\Modules\Provider\DTOs\Message;
 use App\Modules\Provider\Enums\ErrorCode;
 use App\Modules\Provider\Enums\StreamChunkType;
 use App\Modules\Provider\Exceptions\ProviderException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -70,6 +71,21 @@ class OpenAiDriverTest extends TestCase
         $res = $this->driver->chat(new ChatRequest('nemotron-omni', [Message::text('user', 'hi')]), $this->ctx);
 
         $this->assertSame('print("Hello")', $res->text);
+    }
+
+    public function test_chat_wraps_connection_failure_as_timeout_error(): void
+    {
+        // DNS failure / connect timeout must become a normalized ProviderException
+        // (not a raw ConnectionException that would crash the queue job).
+        Http::fake(fn () => throw new ConnectionException('cURL error 6: Could not resolve host'));
+
+        try {
+            $this->driver->chat(new ChatRequest('gpt-4o', [Message::text('user', 'hi')]), $this->ctx);
+            $this->fail('Expected ProviderException.');
+        } catch (ProviderException $e) {
+            $this->assertSame(ErrorCode::Timeout, $e->error->code);
+            $this->assertTrue($e->error->code->isRetryable());
+        }
     }
 
     public function test_chat_unwraps_parts_array_returned_as_a_string(): void

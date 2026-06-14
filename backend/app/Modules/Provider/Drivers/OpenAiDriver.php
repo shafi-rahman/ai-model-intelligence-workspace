@@ -20,6 +20,7 @@ use App\Modules\Provider\DTOs\StreamChunk;
 use App\Modules\Provider\DTOs\Usage;
 use App\Modules\Provider\Enums\ErrorCode;
 use App\Modules\Provider\Exceptions\ProviderException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -65,6 +66,18 @@ class OpenAiDriver implements ProviderDriver
 
         try {
             $response = $this->client($ctx)->post('/chat/completions', $this->chatPayload($req));
+        } catch (ConnectionException $e) {
+            // DNS failure / connect timeout / read timeout — normalize so callers
+            // record a clean error result instead of crashing the queue job.
+            Log::warning('provider.error', [
+                'model' => $req->modelKey, 'ms' => (int) ((microtime(true) - $startedAt) * 1000),
+                'error' => $e->getMessage(),
+            ]);
+            throw new ProviderException(new NormalizedError(
+                code: ErrorCode::Timeout,
+                message: 'Could not reach the provider at '.($ctx->baseUrl ?? self::DEFAULT_BASE_URL).' (network/timeout).',
+                raw: ['detail' => $e->getMessage()],
+            ));
         } catch (\Throwable $e) {
             Log::warning('provider.error', [
                 'model' => $req->modelKey, 'ms' => (int) ((microtime(true) - $startedAt) * 1000),

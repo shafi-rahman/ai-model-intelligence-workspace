@@ -74,6 +74,16 @@ final class GenerateComparisonResult
                 'error' => ['code' => $e->error->code->value, 'message' => $e->error->message],
                 'latency_ms' => $latencyMs,
             ]);
+        } catch (\Throwable $e) {
+            // Safety net: any unexpected error degrades this result to "error"
+            // rather than crashing the job (which would leave the run stuck).
+            $latencyMs = (int) ((microtime(true) - $startedAt) * 1000);
+
+            $result->update([
+                'status' => ComparisonResultStatus::Error,
+                'error' => ['code' => 'server', 'message' => 'Generation failed: '.$e->getMessage()],
+                'latency_ms' => $latencyMs,
+            ]);
         }
     }
 
