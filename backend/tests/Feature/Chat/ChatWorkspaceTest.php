@@ -11,6 +11,7 @@ use App\Modules\Chat\Events\ResponseCompleted;
 use App\Modules\Chat\Events\ResponseStarted;
 use App\Modules\Chat\Jobs\StreamChatResponseJob;
 use App\Modules\Chat\Models\Chat;
+use App\Modules\Chat\Models\Message;
 use App\Modules\Organization\Support\TenantContext;
 use App\Modules\Provider\Models\AiModel;
 use App\Modules\Provider\Models\Provider;
@@ -112,6 +113,55 @@ class ChatWorkspaceTest extends TestCase
 
         // cost = (100/1000)*0.005 + (50/1000)*0.015 = 0.00125
         $this->assertEqualsWithDelta(0.00125, (float) CostLog::first()->cost, 0.0000001);
+    }
+
+    public function test_send_message_with_reference_files_forwards_them_to_the_provider(): void
+    {
+        Http::fake(['*/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Reviewed.'], 'finish_reason' => 'stop']],
+            'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
+        ])]);
+
+        ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('files@amiw.test');
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['model_id' => $modelId])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/chats/{$chatId}/messages", [
+            'message' => 'Review these.',
+            'attachments' => [
+                ['name' => 'notes.txt', 'kind' => 'text', 'mime' => 'text/plain', 'text' => 'SECRET_REFERENCE_CONTENT'],
+                ['name' => 'shot.png', 'kind' => 'image', 'mime' => 'image/png', 'url' => 'data:image/png;base64,AAAA'],
+            ],
+        ])->assertCreated();
+
+        // The provider request must contain the file text and the image part.
+        Http::assertSent(function ($request) {
+            $content = $request->data()['messages'][0]['content'] ?? null;
+            $parts = is_array($content) ? $content : [];
+            $hasText = collect($parts)->contains(fn ($p) => ($p['type'] ?? '') === 'text' && str_contains($p['text'] ?? '', 'SECRET_REFERENCE_CONTENT'));
+            $hasImage = collect($parts)->contains(fn ($p) => ($p['type'] ?? '') === 'image_url');
+
+            return $hasText && $hasImage;
+        });
+
+        // The stored user message keeps only the typed text in content; files live in attachments.
+        $userMsg = Message::where('role', 'user')->firstOrFail();
+        $this->assertSame('Review these.', $userMsg->content[0]['text']);
+        $this->assertCount(2, $userMsg->attachments);
+
+        // The display resource exposes lightweight metadata only (no file bodies).
+        $res = $this->withToken($token)->getJson("/api/v1/chats/{$chatId}")->assertOk();
+        $atts = collect($res->json('data.messages'))->firstWhere('role', 'user')['attachments'];
+        $this->assertSame(['notes.txt', 'shot.png'], collect($atts)->pluck('name')->all());
+        $this->assertArrayNotHasKey('text', $atts[0]);
+    }
+
+    public function test_message_requires_text_or_attachment(): void
+    {
+        ['token' => $token, 'modelId' => $modelId] = $this->setupTenant('empty@amiw.test');
+        $chatId = $this->withToken($token)->postJson('/api/v1/chats', ['model_id' => $modelId])->json('data.id');
+
+        $this->withToken($token)->postJson("/api/v1/chats/{$chatId}/messages", [])
+            ->assertStatus(422)->assertJsonValidationErrorFor('message');
     }
 
     public function test_send_message_without_key_returns_422(): void

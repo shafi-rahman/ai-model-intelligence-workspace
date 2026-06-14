@@ -21,7 +21,7 @@ class ChatMessageController
         $model = $this->resolveOwnedChat($request, $chat);
 
         try {
-            $assistant = $action->execute($request->user(), $model, $request->parts());
+            $assistant = $action->execute($request->user(), $model, $request->parts(), $request->attachments());
         } catch (ProviderException $e) {
             return response()->json([
                 'message' => $e->error->message,
@@ -42,6 +42,7 @@ class ChatMessageController
             $request->user()->id,
             $model->id,
             $request->parts(),
+            $request->attachments(),
         )->onQueue('high');
 
         return response()->json([

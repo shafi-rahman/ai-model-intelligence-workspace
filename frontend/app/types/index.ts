@@ -68,11 +68,27 @@ export interface MessagePart {
   url?: string
 }
 
+export interface AttachmentMeta {
+  name: string
+  kind: 'text' | 'image'
+  mime?: string | null
+}
+
+/** A reference file as sent to the API (carries the file body). */
+export interface OutgoingAttachment {
+  name: string
+  kind: 'text' | 'image'
+  mime?: string | null
+  text?: string | null
+  url?: string | null
+}
+
 export interface Message {
   id: string
   chat_id: string
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: MessagePart[]
+  attachments?: AttachmentMeta[] | null
   input_tokens: number | null
   output_tokens: number | null
   latency_ms: number | null

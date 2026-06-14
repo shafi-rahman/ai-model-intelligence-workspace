@@ -33,10 +33,15 @@ final class StreamChatMessageAction
 
     /**
      * @param  array<int, array<string, mixed>>  $parts
+     * @param  array<int, array<string, mixed>>  $attachments  reference files
      */
-    public function execute(User $user, Chat $chat, array $parts): Message
+    public function execute(User $user, Chat $chat, array $parts, array $attachments = []): Message
     {
-        $chat->messages()->create(['role' => 'user', 'content' => $parts]);
+        $chat->messages()->create([
+            'role' => 'user',
+            'content' => $parts,
+            'attachments' => $attachments ?: null,
+        ]);
 
         $resolved = $this->resolver->resolve($user, $chat);
         // Build history BEFORE the empty assistant placeholder so it isn't sent.
@@ -67,7 +72,7 @@ final class StreamChatMessageAction
         $prompt = collect($parts)->pluck('text')->filter()->implode(' ');
         Log::info('chat.stream.start', [
             'chat' => $chat->id, 'user' => $user->id, 'model' => $modelKey,
-            'query' => mb_substr($prompt, 0, 200),
+            'query' => mb_substr($prompt, 0, 200), 'attachments' => count($attachments),
         ]);
 
         $broadcast(fn () => ResponseStarted::dispatch($chat->id, $assistant->id));

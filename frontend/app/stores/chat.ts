@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Chat, Message } from '~/types'
+import type { AttachmentMeta, Chat, Message, OutgoingAttachment } from '~/types'
 
 export const useChatStore = defineStore('chat', () => {
   const api = useApi()
@@ -30,12 +30,13 @@ export const useChatStore = defineStore('chat', () => {
     if (current.value) current.value.model_id = modelId
   }
 
-  function pushLocalUser(chatId: string, text: string) {
+  function pushLocalUser(chatId: string, text: string, attachments: OutgoingAttachment[] = []) {
     messages.value.push({
       id: `local-${Date.now()}`,
       chat_id: chatId,
       role: 'user',
-      content: [{ type: 'text', text }],
+      content: text ? [{ type: 'text', text }] : [],
+      attachments: attachments.map((a): AttachmentMeta => ({ name: a.name, kind: a.kind, mime: a.mime })),
       input_tokens: null,
       output_tokens: null,
       latency_ms: null,
@@ -44,13 +45,13 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** Non-streaming send — returns once the assistant reply is persisted. */
-  async function sendMessage(chatId: string, text: string) {
+  async function sendMessage(chatId: string, text: string, attachments: OutgoingAttachment[] = []) {
     sending.value = true
-    pushLocalUser(chatId, text)
+    pushLocalUser(chatId, text, attachments)
     try {
       const res = await api<{ data: Message }>(`/chats/${chatId}/messages`, {
         method: 'POST',
-        body: { message: text },
+        body: { message: text, attachments },
       })
       messages.value.push(res.data)
     } finally {
@@ -63,7 +64,7 @@ export const useChatStore = defineStore('chat', () => {
    * that loads the finished reply from the server if the websocket is silent. Robust
    * with or without Reverb.
    */
-  async function streamMessage(chatId: string, text: string) {
+  async function streamMessage(chatId: string, text: string, attachments: OutgoingAttachment[] = []) {
     const { $echo } = useNuxtApp() as unknown as { $echo?: any }
 
     sending.value = true
@@ -71,7 +72,7 @@ export const useChatStore = defineStore('chat', () => {
     const knownAssistantIds = new Set(
       messages.value.filter((m) => m.role === 'assistant').map((m) => m.id),
     )
-    pushLocalUser(chatId, text)
+    pushLocalUser(chatId, text, attachments)
 
     const assistant = reactive<Message>({
       id: `pending-${Date.now()}`,
@@ -130,7 +131,7 @@ export const useChatStore = defineStore('chat', () => {
     }, 1200)
 
     try {
-      await api(`/chats/${chatId}/messages/stream`, { method: 'POST', body: { message: text } })
+      await api(`/chats/${chatId}/messages/stream`, { method: 'POST', body: { message: text, attachments } })
     } catch (e) {
       finish()
       throw e

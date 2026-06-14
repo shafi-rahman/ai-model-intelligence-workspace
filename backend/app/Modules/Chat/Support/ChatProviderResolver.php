@@ -63,11 +63,33 @@ final class ChatProviderResolver
             ->orderBy('created_at')
             ->get()
             // Skip empty turns (e.g. assistant placeholders from interrupted streams)
-            // so they don't pollute the model's context.
-            ->reject(fn (Message $m): bool => trim($this->textOf($m)) === '')
-            ->map(fn (Message $m): ProviderMessage => new ProviderMessage($m->role, $m->content ?? []))
+            // so they don't pollute the model's context — unless they carry files.
+            ->reject(fn (Message $m): bool => trim($this->textOf($m)) === '' && empty($m->attachments))
+            ->map(fn (Message $m): ProviderMessage => new ProviderMessage($m->role, $this->partsFor($m)))
             ->values()
             ->all();
+    }
+
+    /**
+     * The message's typed content plus any reference files expanded into provider
+     * parts: text files become extra text parts, images become vision parts.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function partsFor(Message $message): array
+    {
+        $parts = $message->content ?? [];
+
+        foreach ($message->attachments ?? [] as $att) {
+            if (($att['kind'] ?? 'text') === 'image' && ! empty($att['url'])) {
+                $parts[] = ['type' => 'image', 'url' => $att['url']];
+            } elseif (! empty($att['text'])) {
+                $name = $att['name'] ?? 'file';
+                $parts[] = ['type' => 'text', 'text' => "[Reference file: {$name}]\n".$att['text']];
+            }
+        }
+
+        return $parts;
     }
 
     private function textOf(Message $message): string

@@ -24,10 +24,15 @@ final class SendChatMessageAction
 
     /**
      * @param  array<int, array<string, mixed>>  $parts  multi-part user content
+     * @param  array<int, array<string, mixed>>  $attachments  reference files
      */
-    public function execute(User $user, Chat $chat, array $parts): Message
+    public function execute(User $user, Chat $chat, array $parts, array $attachments = []): Message
     {
-        $chat->messages()->create(['role' => 'user', 'content' => $parts]);
+        $chat->messages()->create([
+            'role' => 'user',
+            'content' => $parts,
+            'attachments' => $attachments ?: null,
+        ]);
 
         $resolved = $this->resolver->resolve($user, $chat);
         $request = new ChatRequest($resolved['model']->model_key, $this->resolver->history($chat));
