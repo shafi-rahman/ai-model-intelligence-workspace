@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Chat\Http\Resources;
 
 use App\Modules\Chat\Models\Message;
+use App\Support\MessageAttachments;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,13 +23,7 @@ class MessageResource extends JsonResource
             'role' => $this->role,
             'content' => $this->content,
             // Lightweight metadata only — the file bodies (text/url) stay server-side.
-            'attachments' => collect($this->attachments ?? [])
-                ->map(fn (array $a): array => [
-                    'name' => $a['name'] ?? 'file',
-                    'kind' => $a['kind'] ?? 'text',
-                    'mime' => $a['mime'] ?? null,
-                ])
-                ->all() ?: null,
+            'attachments' => MessageAttachments::meta($this->attachments),
             'input_tokens' => $this->input_tokens,
             'output_tokens' => $this->output_tokens,
             'latency_ms' => $this->latency_ms,

@@ -13,6 +13,7 @@ use App\Modules\Provider\Drivers\ProviderDriverFactory;
 use App\Modules\Provider\DTOs\Message as ProviderMessage;
 use App\Modules\Provider\Enums\ProviderKeyStatus;
 use App\Modules\Provider\Models\AiModel;
+use App\Support\MessageAttachments;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -78,18 +79,7 @@ final class ChatProviderResolver
      */
     private function partsFor(Message $message): array
     {
-        $parts = $message->content ?? [];
-
-        foreach ($message->attachments ?? [] as $att) {
-            if (($att['kind'] ?? 'text') === 'image' && ! empty($att['url'])) {
-                $parts[] = ['type' => 'image', 'url' => $att['url']];
-            } elseif (! empty($att['text'])) {
-                $name = $att['name'] ?? 'file';
-                $parts[] = ['type' => 'text', 'text' => "[Reference file: {$name}]\n".$att['text']];
-            }
-        }
-
-        return $parts;
+        return MessageAttachments::expand($message->content ?? [], $message->attachments);
     }
 
     private function textOf(Message $message): string

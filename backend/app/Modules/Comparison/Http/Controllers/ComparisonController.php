@@ -12,6 +12,7 @@ use App\Modules\Comparison\Http\Resources\ComparisonResource;
 use App\Modules\Comparison\Jobs\JudgeComparisonRunJob;
 use App\Modules\Comparison\Models\Comparison;
 use App\Modules\Comparison\Support\JudgeModelResolver;
+use App\Support\MessageAttachments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -52,10 +53,18 @@ class ComparisonController
     /** Send a follow-up turn — fans the message out to all models with their threads. */
     public function message(Request $request, string $comparison, AddComparisonTurn $action): JsonResponse
     {
-        $request->validate(['message' => ['required', 'string', 'max:50000']]);
+        $request->validate([
+            'message' => ['nullable', 'string', 'max:50000', 'required_without:attachments'],
+            ...MessageAttachments::rules(),
+        ]);
 
         $model = Comparison::where('created_by', $request->user()->id)->findOrFail($comparison);
-        $action->execute($request->user(), $model, (string) $request->string('message'));
+        $action->execute(
+            $request->user(),
+            $model,
+            (string) $request->string('message'),
+            MessageAttachments::normalize($request->input('attachments')),
+        );
 
         return response()->json(['channel' => "comparison.{$model->id}", 'message' => 'Turn started.'], 202);
     }

@@ -17,12 +17,13 @@ class ComparisonRun extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['comparison_id', 'prompt', 'status', 'winner_result_id', 'consensus', 'started_at', 'completed_at'];
+    protected $fillable = ['comparison_id', 'prompt', 'attachments', 'status', 'winner_result_id', 'consensus', 'started_at', 'completed_at'];
 
     protected function casts(): array
     {
         return [
             'status' => ComparisonRunStatus::class,
+            'attachments' => 'array',
             'consensus' => 'array',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',

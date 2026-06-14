@@ -142,6 +142,7 @@ export interface Consensus {
 export interface ComparisonRun {
   id: string
   prompt: string | null
+  attachments?: AttachmentMeta[] | null
   status: 'queued' | 'running' | 'partial' | 'completed' | 'failed'
   winner_result_id: string | null
   consensus: Consensus | null

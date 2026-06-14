@@ -18,10 +18,14 @@ use App\Modules\Comparison\Models\ComparisonRun;
  */
 final class AddComparisonTurn
 {
-    public function execute(User $user, Comparison $comparison, string $prompt): ComparisonRun
+    /**
+     * @param  array<int, array<string, mixed>>  $attachments  reference files
+     */
+    public function execute(User $user, Comparison $comparison, string $prompt, array $attachments = []): ComparisonRun
     {
         $run = $comparison->runs()->create([
             'prompt' => $prompt,
+            'attachments' => $attachments ?: null,
             'status' => ComparisonRunStatus::Running,
             'started_at' => now(),
         ]);

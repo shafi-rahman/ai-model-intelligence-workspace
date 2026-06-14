@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Chat\Http\Requests;
 
+use App\Support\MessageAttachments;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SendMessageRequest extends FormRequest
@@ -21,13 +22,7 @@ class SendMessageRequest extends FormRequest
         return [
             // A message OR at least one attachment must be present.
             'message' => ['nullable', 'string', 'max:50000', 'required_without:attachments'],
-            'attachments' => ['nullable', 'array', 'max:6'],
-            'attachments.*.name' => ['required', 'string', 'max:255'],
-            'attachments.*.kind' => ['required', 'in:text,image'],
-            'attachments.*.mime' => ['nullable', 'string', 'max:120'],
-            // ~200k chars of extracted text per file; data-URL images up to ~6MB.
-            'attachments.*.text' => ['nullable', 'string', 'max:200000'],
-            'attachments.*.url' => ['nullable', 'string', 'max:8000000'],
+            ...MessageAttachments::rules(),
         ];
     }
 
@@ -51,14 +46,6 @@ class SendMessageRequest extends FormRequest
      */
     public function attachments(): array
     {
-        return collect($this->input('attachments', []) ?? [])
-            ->map(fn (array $a): array => [
-                'name' => (string) ($a['name'] ?? 'file'),
-                'kind' => ($a['kind'] ?? 'text') === 'image' ? 'image' : 'text',
-                'mime' => $a['mime'] ?? null,
-                'text' => ($a['kind'] ?? null) === 'image' ? null : ($a['text'] ?? null),
-                'url' => ($a['kind'] ?? null) === 'image' ? ($a['url'] ?? null) : null,
-            ])
-            ->all();
+        return MessageAttachments::normalize($this->input('attachments'));
     }
 }

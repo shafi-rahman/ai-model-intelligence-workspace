@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Message, OutgoingAttachment } from '~/types'
+import type { Message } from '~/types'
 
 definePageMeta({ middleware: 'auth' })
 
@@ -12,52 +12,7 @@ const input = ref('')
 const useStreaming = ref(true)
 const error = ref('')
 const scroller = ref<HTMLElement | null>(null)
-const fileInput = ref<HTMLInputElement | null>(null)
-const pending = ref<OutgoingAttachment[]>([])
-
-const MAX_FILES = 6
-const MAX_TEXT_BYTES = 600_000 // ~200k chars after extraction
-const MAX_IMAGE_BYTES = 5_000_000
-
-function isTextFile(f: File): boolean {
-  if (f.type.startsWith('text/')) return true
-  return /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|html?|css|js|ts|jsx|tsx|py|rb|go|rs|java|c|cpp|h|sh|sql|toml|ini|env|log)$/i.test(f.name)
-}
-
-function readAs(file: File, mode: 'text' | 'dataURL'): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve(String(r.result ?? ''))
-    r.onerror = () => reject(r.error)
-    mode === 'text' ? r.readAsText(file) : r.readAsDataURL(file)
-  })
-}
-
-async function onFiles(e: Event) {
-  error.value = ''
-  const files = Array.from((e.target as HTMLInputElement).files ?? [])
-  for (const f of files) {
-    if (pending.value.length >= MAX_FILES) { error.value = `Up to ${MAX_FILES} files per message.`; break }
-    try {
-      if (f.type.startsWith('image/')) {
-        if (f.size > MAX_IMAGE_BYTES) { error.value = `${f.name} is too large (max 5MB image).`; continue }
-        pending.value.push({ name: f.name, kind: 'image', mime: f.type, url: await readAs(f, 'dataURL') })
-      } else if (isTextFile(f)) {
-        if (f.size > MAX_TEXT_BYTES) { error.value = `${f.name} is too large (max ~200k chars).`; continue }
-        pending.value.push({ name: f.name, kind: 'text', mime: f.type || 'text/plain', text: await readAs(f, 'text') })
-      } else {
-        error.value = `${f.name}: only text files and images are supported.`
-      }
-    } catch {
-      error.value = `Could not read ${f.name}.`
-    }
-  }
-  if (fileInput.value) fileInput.value.value = '' // allow re-selecting the same file
-}
-
-function removeFile(i: number) {
-  pending.value.splice(i, 1)
-}
+const { fileInput, pending, fileError, accept, onFiles, removeFile, clear } = useFileAttachments()
 
 await useAsyncData(`chat-${chatId}`, async () => {
   await Promise.all([chat.loadChat(chatId), providers.loadModels()])
@@ -84,10 +39,10 @@ onMounted(scrollToBottom)
 
 async function send() {
   const text = input.value.trim()
-  const files = pending.value
+  const files = [...pending.value]
   if ((!text && !files.length) || chat.sending) return
   input.value = ''
-  pending.value = []
+  clear()
   error.value = ''
   try {
     if (useStreaming.value) await chat.streamMessage(chatId, text, files)
@@ -152,7 +107,7 @@ async function send() {
 
     <!-- Composer -->
     <div class="border-t border-slate-200 bg-white px-6 py-4">
-      <p v-if="error" class="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
+      <p v-if="error || fileError" class="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error || fileError }}</p>
 
       <!-- Pending reference files -->
       <div v-if="pending.length" class="mb-2 flex flex-wrap gap-2">
@@ -165,9 +120,7 @@ async function send() {
       </div>
 
       <form class="flex items-center gap-3" @submit.prevent="send">
-        <input ref="fileInput" type="file" multiple class="hidden"
-          accept="image/*,text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.htm,.css,.js,.ts,.jsx,.tsx,.py,.rb,.go,.rs,.java,.c,.cpp,.h,.sh,.sql,.toml,.ini,.env,.log"
-          @change="onFiles">
+        <input ref="fileInput" type="file" multiple class="hidden" :accept="accept" @change="onFiles">
         <button type="button" :disabled="chat.sending || !hasModel" title="Attach reference files"
           class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           @click="fileInput?.click()">

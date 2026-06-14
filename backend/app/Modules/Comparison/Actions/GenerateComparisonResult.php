@@ -14,6 +14,7 @@ use App\Modules\Provider\DTOs\Usage;
 use App\Modules\Provider\Enums\ProviderKeyStatus;
 use App\Modules\Provider\Exceptions\ProviderException;
 use App\Modules\Reporting\Support\UsageRecorder;
+use App\Support\MessageAttachments;
 
 /**
  * Generates one model's answer for a comparison result. Never throws — a provider
@@ -96,7 +97,12 @@ final class GenerateComparisonResult
 
         $messages = [];
         foreach ($turns as $turn) {
-            $messages[] = Message::text('user', (string) $turn->prompt);
+            // The turn's prompt plus any reference files (text → text parts, images → vision).
+            $parts = MessageAttachments::expand(
+                [['type' => 'text', 'text' => (string) $turn->prompt]],
+                $turn->attachments,
+            );
+            $messages[] = new Message('user', $parts);
 
             if ($turn->id !== $run->id) {
                 $prior = $turn->results->first();

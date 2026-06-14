@@ -10,6 +10,7 @@ const id = route.params.id as string
 const input = ref('')
 const judging = ref(false)
 const error = ref('')
+const { fileInput, pending, fileError, accept, onFiles, removeFile, clear } = useFileAttachments()
 let timer: ReturnType<typeof setInterval> | null = null
 
 await useAsyncData(`comparison-${id}`, () => store.loadComparison(id).then(() => true))
@@ -28,6 +29,7 @@ function resultFor(turn: ComparisonRun, modelId: string): ComparisonResult | und
 const transcript = computed(() => store.runs.map((turn) => ({
   id: turn.id,
   prompt: turn.prompt,
+  attachments: turn.attachments ?? [],
   consensus: turn.consensus,
   winnerId: turn.winner_result_id,
   cells: store.columns.map((col) => ({ col, result: resultFor(turn, col.model_id) ?? null })),
@@ -61,11 +63,13 @@ onUnmounted(() => {
 
 async function send() {
   const msg = input.value.trim()
-  if (!msg || busy.value) return
+  const files = [...pending.value]
+  if ((!msg && !files.length) || busy.value) return
   input.value = ''
+  clear()
   error.value = ''
   try {
-    await store.sendTurn(id, msg)
+    await store.sendTurn(id, msg, files)
     await store.loadComparison(id)
     ensurePolling()
   } catch (e: any) {
@@ -120,7 +124,15 @@ const metrics = ['accuracy', 'completeness', 'reasoning', 'structure', 'creativi
       <div v-for="(turn, ti) in transcript" :key="turn.id" class="mb-8">
         <!-- user prompt -->
         <div class="mb-3 flex justify-end">
-          <div class="max-w-2xl rounded-2xl bg-brand-600 px-4 py-2 text-sm text-white">{{ turn.prompt }}</div>
+          <div class="max-w-2xl rounded-2xl bg-brand-600 px-4 py-2 text-sm text-white">
+            <div v-if="turn.attachments.length" class="mb-1.5 flex flex-wrap justify-end gap-1.5">
+              <span v-for="(a, ai) in turn.attachments" :key="ai"
+                class="inline-flex items-center gap-1 rounded-md bg-white/20 px-2 py-0.5 text-[11px]">
+                <span>{{ a.kind === 'image' ? '🖼️' : '📎' }}</span>{{ a.name }}
+              </span>
+            </div>
+            {{ turn.prompt }}
+          </div>
         </div>
         <!-- per-model answers for this turn -->
         <div class="flex gap-4" :style="{ minWidth: `${store.columns.length * 19}rem` }">
@@ -166,10 +178,28 @@ const metrics = ['accuracy', 'completeness', 'reasoning', 'structure', 'creativi
 
     <!-- Composer: follow-up turn -->
     <div class="border-t border-slate-200 bg-white px-6 py-4">
-      <form class="flex gap-3" @submit.prevent="send">
+      <p v-if="fileError" class="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ fileError }}</p>
+
+      <!-- Pending reference files -->
+      <div v-if="pending.length" class="mb-2 flex flex-wrap gap-2">
+        <span v-for="(a, i) in pending" :key="i"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700">
+          <span>{{ a.kind === 'image' ? '🖼️' : '📎' }}</span>
+          <span class="max-w-[12rem] truncate">{{ a.name }}</span>
+          <button type="button" class="text-slate-400 hover:text-red-500" @click="removeFile(i)">✕</button>
+        </span>
+      </div>
+
+      <form class="flex items-center gap-3" @submit.prevent="send">
+        <input ref="fileInput" type="file" multiple class="hidden" :accept="accept" @change="onFiles">
+        <button type="button" :disabled="busy" title="Attach reference files"
+          class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+          @click="fileInput?.click()">
+          📎
+        </button>
         <input v-model="input" :placeholder="busy ? 'Generating…' : 'Ask all models a follow-up…'" :disabled="busy"
           class="flex-1 rounded-lg border border-slate-300 px-4 py-2 text-sm focus:border-brand-500 focus:ring-brand-500">
-        <button type="submit" :disabled="busy || !input.trim()"
+        <button type="submit" :disabled="busy || (!input.trim() && !pending.length)"
           class="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
           Send
         </button>

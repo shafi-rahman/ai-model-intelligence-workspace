@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Comparison } from '~/types'
+import type { Comparison, OutgoingAttachment } from '~/types'
 
 const TERMINAL = ['completed', 'partial', 'failed']
 
@@ -23,7 +23,7 @@ export const useComparisonStore = defineStore('comparison', () => {
     comparisons.value = (await api<{ data: Comparison[] }>('/comparisons')).data
   }
 
-  async function createComparison(payload: { prompt: string; title?: string; model_ids: string[] }) {
+  async function createComparison(payload: { prompt: string; title?: string; model_ids: string[]; attachments?: OutgoingAttachment[] }) {
     const res = await api<{ data: Comparison }>('/comparisons', { method: 'POST', body: payload })
     return res.data
   }
@@ -32,8 +32,8 @@ export const useComparisonStore = defineStore('comparison', () => {
     current.value = (await api<{ data: Comparison }>(`/comparisons/${id}`)).data
   }
 
-  async function sendTurn(id: string, message: string) {
-    await api(`/comparisons/${id}/messages`, { method: 'POST', body: { message } })
+  async function sendTurn(id: string, message: string, attachments: OutgoingAttachment[] = []) {
+    await api(`/comparisons/${id}/messages`, { method: 'POST', body: { message, attachments } })
   }
 
   async function judge(id: string, judgeModelId?: string) {

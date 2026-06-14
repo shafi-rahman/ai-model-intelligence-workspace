@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Comparison\Http\Resources;
 
 use App\Modules\Comparison\Models\ComparisonRun;
+use App\Support\MessageAttachments;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,6 +20,7 @@ class ComparisonRunResource extends JsonResource
         return [
             'id' => $this->id,
             'prompt' => $this->prompt,
+            'attachments' => MessageAttachments::meta($this->attachments),
             'status' => $this->status->value,
             'winner_result_id' => $this->winner_result_id,
             'consensus' => $this->consensus,

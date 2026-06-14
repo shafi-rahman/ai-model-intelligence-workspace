@@ -166,6 +166,55 @@ class ComparisonTest extends TestCase
         });
     }
 
+    public function test_comparison_forwards_reference_files_to_every_model(): void
+    {
+        Http::fake(['*/chat/completions' => Http::response($this->okResponse())]);
+        ['token' => $token, 'modelIds' => $modelIds] = $this->setupTenant('cmpfiles@amiw.test');
+
+        $id = $this->withToken($token)->postJson('/api/v1/comparisons', [
+            'prompt' => 'Review the attached spec.',
+            'model_ids' => $modelIds,
+            'attachments' => [
+                ['name' => 'spec.md', 'kind' => 'text', 'mime' => 'text/markdown', 'text' => 'SECRET_SPEC_BODY'],
+                ['name' => 'diagram.png', 'kind' => 'image', 'mime' => 'image/png', 'url' => 'data:image/png;base64,AAAA'],
+            ],
+        ])->assertCreated()->json('data.id');
+
+        // Both models' first message must carry the file text and the image part.
+        Http::assertSent(function ($request) {
+            $content = $request->data()['messages'][0]['content'] ?? null;
+            $parts = is_array($content) ? $content : [];
+            $hasText = collect($parts)->contains(fn ($p) => str_contains($p['text'] ?? '', 'SECRET_SPEC_BODY'));
+            $hasImage = collect($parts)->contains(fn ($p) => ($p['type'] ?? '') === 'image_url');
+
+            return $hasText && $hasImage;
+        });
+
+        // The run resource exposes lightweight metadata only (no file bodies).
+        $res = $this->withToken($token)->getJson("/api/v1/comparisons/{$id}")->assertOk();
+        $atts = $res->json('data.runs.0.attachments');
+        $this->assertSame(['spec.md', 'diagram.png'], collect($atts)->pluck('name')->all());
+        $this->assertArrayNotHasKey('text', $atts[0]);
+    }
+
+    public function test_follow_up_turn_accepts_files_only(): void
+    {
+        Http::fake(['*/chat/completions' => Http::response($this->okResponse())]);
+        ['token' => $token, 'modelIds' => $modelIds] = $this->setupTenant('cmpfilesonly@amiw.test');
+
+        $id = $this->withToken($token)->postJson('/api/v1/comparisons', [
+            'prompt' => 'First.', 'model_ids' => $modelIds,
+        ])->json('data.id');
+
+        // No message text — just a file. Must be accepted.
+        $this->withToken($token)->postJson("/api/v1/comparisons/{$id}/messages", [
+            'attachments' => [['name' => 'data.csv', 'kind' => 'text', 'mime' => 'text/csv', 'text' => 'a,b\n1,2']],
+        ])->assertStatus(202);
+
+        $this->withToken($token)->postJson("/api/v1/comparisons/{$id}/messages", [])
+            ->assertStatus(422)->assertJsonValidationErrorFor('message');
+    }
+
     public function test_run_fails_when_user_has_no_key(): void
     {
         ['token' => $token, 'modelIds' => $modelIds, 'user' => $user] = $this->setupTenant('nokey@amiw.test');

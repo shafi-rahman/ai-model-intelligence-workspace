@@ -9,6 +9,7 @@ const title = ref('')
 const selected = ref<string[]>([])
 const error = ref('')
 const creating = ref(false)
+const { fileInput, pending, fileError, accept, onFiles, removeFile, clear } = useFileAttachments()
 
 await useAsyncData('comparisons-index', async () => {
   await Promise.all([store.loadComparisons(), providers.loadModels()])
@@ -29,7 +30,8 @@ async function create() {
   }
   creating.value = true
   try {
-    const c = await store.createComparison({ prompt: prompt.value, title: title.value || undefined, model_ids: selected.value })
+    const c = await store.createComparison({ prompt: prompt.value, title: title.value || undefined, model_ids: selected.value, attachments: [...pending.value] })
+    clear()
     await navigateTo(`/comparisons/${c.id}`)
   } catch (e: any) {
     error.value = e?.data?.message || 'Could not start comparison.'
@@ -52,6 +54,25 @@ async function create() {
         class="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-brand-500">
       <textarea v-model="prompt" required rows="3" placeholder="Your prompt…"
         class="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-brand-500" />
+
+      <!-- Reference files -->
+      <div class="mt-3">
+        <input ref="fileInput" type="file" multiple class="hidden" :accept="accept" @change="onFiles">
+        <button type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+          @click="fileInput?.click()">
+          📎 Attach reference files
+        </button>
+        <p v-if="fileError" class="mt-1 text-xs text-red-600">{{ fileError }}</p>
+        <div v-if="pending.length" class="mt-2 flex flex-wrap gap-2">
+          <span v-for="(a, i) in pending" :key="i"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700">
+            <span>{{ a.kind === 'image' ? '🖼️' : '📎' }}</span>
+            <span class="max-w-[12rem] truncate">{{ a.name }}</span>
+            <button type="button" class="text-slate-400 hover:text-red-500" @click="removeFile(i)">✕</button>
+          </span>
+        </div>
+      </div>
 
       <p class="mt-4 text-xs font-medium text-slate-500">Models ({{ selected.length }}/5)</p>
       <p v-if="!providers.models.length" class="mt-2 text-sm text-slate-400">
