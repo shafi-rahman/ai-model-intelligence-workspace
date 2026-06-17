@@ -1,0 +1,24 @@
+# FrankenPHP serves the Laravel public/ dir. TLS terminates upstream (LB/ingress),
+# so HTTPS is disabled here and the container speaks plain HTTP on :8000.
+{
+	frankenphp
+	auto_https off
+	# Honour X-Forwarded-* from the trusted upstream proxy.
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:8000 {
+	root * /app/public
+	encode zstd gzip
+	php_server
+
+	# Basic hardening headers (app-level CSP is set on the SPA origin).
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

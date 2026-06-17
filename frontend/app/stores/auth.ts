@@ -7,7 +7,7 @@ interface AuthResponse {
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  const token = useCookie<string | null>('amiw_token', { maxAge: 60 * 60 * 24 * 30 })
+  const token = useAuthToken()
   const user = ref<User | null>(null)
   const api = useApi()
 

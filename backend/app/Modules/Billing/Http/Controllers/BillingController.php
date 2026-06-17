@@ -80,7 +80,10 @@ class BillingController
         try {
             $this->billing->applyEvent($event);
         } catch (\Throwable $e) {
+            // 500 so Stripe retries (a swallowed 200 would silently drop the event).
             Log::error('Stripe webhook handling failed: '.$e->getMessage());
+
+            return response()->json(['message' => 'Webhook handling failed.'], 500);
         }
 
         return response()->json(['received' => true]);

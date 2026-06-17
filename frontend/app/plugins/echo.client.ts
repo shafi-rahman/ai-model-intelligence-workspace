@@ -8,7 +8,7 @@ import Pusher from 'pusher-js'
 export default defineNuxtPlugin(() => {
   const config = useRuntimeConfig().public
   const reverb = config.reverb as { key: string; host: string; port: number; scheme: string }
-  const token = useCookie<string | null>('amiw_token')
+  const token = useAuthToken()
   const authBase = (config.apiBase as string).replace(/\/api\/v1\/?$/, '')
 
   ;(window as any).Pusher = Pusher

@@ -1,0 +1,23 @@
+# Secrets.
+.env
+.env.*
+!.env.example
+
+# Regenerated / built in-image.
+node_modules
+.nuxt
+.output
+.nitro
+.cache
+dist
+
+# Noise.
+.git
+.gitignore
+*.log
+.idea
+.vscode
+.zed
+Dockerfile
+Dockerfile.prod
+.dockerignore

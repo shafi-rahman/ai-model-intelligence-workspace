@@ -30,6 +30,18 @@ final class GenerateComparisonResult
 
     public function execute(User $user, ComparisonResult $result): void
     {
+        // Idempotent claim: only the worker that atomically flips Pending → Streaming
+        // proceeds. Closes the at-least-once redelivery window (retry_after expiry,
+        // worker crash) where a second worker would re-call — and re-bill — the provider.
+        $claimed = ComparisonResult::whereKey($result->id)
+            ->where('status', ComparisonResultStatus::Pending->value)
+            ->update(['status' => ComparisonResultStatus::Streaming->value]);
+
+        if ($claimed === 0) {
+            return; // already processed or in-flight on another worker
+        }
+        $result->status = ComparisonResultStatus::Streaming;
+
         $model = $result->model;
 
         $key = $user->providerKeys()

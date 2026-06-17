@@ -35,6 +35,8 @@ jobs:
           coverage: none
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Security audit (Composer advisories)
+        run: composer audit --no-interaction
       - name: Prepare env
         run: |
           cp .env.example .env
@@ -50,6 +52,17 @@ jobs:
           DB_PASSWORD: secret
           REDIS_HOST: 127.0.0.1
         run: php artisan test
+      - name: Migrations are reversible (up → rollback)
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: amiw_test
+          DB_USERNAME: amiw
+          DB_PASSWORD: secret
+          REDIS_HOST: 127.0.0.1
+        run: |
+          php artisan migrate:fresh --force
+          php artisan migrate:rollback --force
 
   frontend:
     name: Frontend (Nuxt 4 / Node 24)
@@ -65,5 +78,19 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: Security audit (npm advisories)
+        run: npm audit --audit-level=high
+        continue-on-error: true
       - run: npm run test
       - run: npm run build
+
+  secrets-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

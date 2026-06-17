@@ -16,15 +16,17 @@ use App\Modules\Reporting\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-    // Public auth endpoints.
-    Route::post('auth/register', [AuthController::class, 'register']);
-    Route::post('auth/login', [AuthController::class, 'login']);
+    // Public auth endpoints (throttled to blunt brute-force / signup spam).
+    Route::middleware('throttle:auth')->group(function () {
+        Route::post('auth/register', [AuthController::class, 'register']);
+        Route::post('auth/login', [AuthController::class, 'login']);
+    });
 
     // Public Stripe webhook (signature-verified, no auth/tenant).
     Route::post('billing/webhook', [BillingController::class, 'webhook']);
 
-    // Authenticated endpoints.
-    Route::middleware('auth:sanctum')->group(function () {
+    // Authenticated endpoints (coarse per-user rate limit as defence-in-depth).
+    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('auth/me', [AuthController::class, 'me']);
 
@@ -33,16 +35,18 @@ Route::prefix('v1')->group(function () {
 
         // Tenant-scoped endpoints (TenantContext set from the current organization).
         Route::middleware('tenant')->group(function () {
+            // BYOK keys are per-user (owner_user_id) — each member manages their own,
+            // so no org-admin gate; isolation is enforced by ownership scoping.
             Route::get('provider-keys', [ProviderKeyController::class, 'index']);
             Route::post('provider-keys', [ProviderKeyController::class, 'store']);
             Route::delete('provider-keys/{providerKey}', [ProviderKeyController::class, 'destroy']);
-            Route::post('provider-keys/{providerKey}/test', [ProviderKeyController::class, 'test']);
-            Route::post('provider-keys/{providerKey}/sync-models', [ProviderKeyController::class, 'syncModels']);
+            Route::post('provider-keys/{providerKey}/test', [ProviderKeyController::class, 'test'])->middleware('throttle:llm');
+            Route::post('provider-keys/{providerKey}/sync-models', [ProviderKeyController::class, 'syncModels'])->middleware('throttle:llm');
 
             Route::get('models', [ModelController::class, 'index']);
             Route::get('model-selection', [ModelController::class, 'selection']);
             Route::put('model-selection', [ModelController::class, 'updateSelection'])->middleware('permission:manage_providers');
-            Route::post('models/{model}/test', [ModelController::class, 'test']);
+            Route::post('models/{model}/test', [ModelController::class, 'test'])->middleware('throttle:llm');
 
             // Organization members & RBAC.
             Route::get('organization/members', [OrganizationMemberController::class, 'index']);
@@ -67,15 +71,15 @@ Route::prefix('v1')->group(function () {
             Route::post('chats', [ChatController::class, 'store']);
             Route::get('chats/{chat}', [ChatController::class, 'show']);
             Route::patch('chats/{chat}', [ChatController::class, 'update']);
-            Route::post('chats/{chat}/messages', [ChatMessageController::class, 'store']);
-            Route::post('chats/{chat}/messages/stream', [ChatMessageController::class, 'stream']);
+            Route::post('chats/{chat}/messages', [ChatMessageController::class, 'store'])->middleware('throttle:llm');
+            Route::post('chats/{chat}/messages/stream', [ChatMessageController::class, 'stream'])->middleware('throttle:llm');
 
             // Multi-model comparison.
             Route::get('comparisons', [ComparisonController::class, 'index']);
-            Route::post('comparisons', [ComparisonController::class, 'store']);
+            Route::post('comparisons', [ComparisonController::class, 'store'])->middleware('throttle:llm');
             Route::get('comparisons/{comparison}', [ComparisonController::class, 'show']);
-            Route::post('comparisons/{comparison}/messages', [ComparisonController::class, 'message']);
-            Route::post('comparisons/{comparison}/judge', [ComparisonController::class, 'judge']);
+            Route::post('comparisons/{comparison}/messages', [ComparisonController::class, 'message'])->middleware('throttle:llm');
+            Route::post('comparisons/{comparison}/judge', [ComparisonController::class, 'judge'])->middleware('throttle:llm');
 
             // Prompt Library.
             Route::get('prompt-templates', [PromptTemplateController::class, 'index']);
@@ -89,7 +93,7 @@ Route::prefix('v1')->group(function () {
             Route::get('benchmarks', [BenchmarkController::class, 'index']);
             Route::post('benchmarks', [BenchmarkController::class, 'store']);
             Route::get('benchmarks/{benchmark}', [BenchmarkController::class, 'show']);
-            Route::post('benchmarks/{benchmark}/run', [BenchmarkController::class, 'run']);
+            Route::post('benchmarks/{benchmark}/run', [BenchmarkController::class, 'run'])->middleware('throttle:llm');
 
             // Reporting.
             Route::get('reports/summary', [ReportController::class, 'summary']);

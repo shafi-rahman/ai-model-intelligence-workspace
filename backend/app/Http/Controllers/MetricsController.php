@@ -10,6 +10,7 @@ use App\Modules\Comparison\Models\Comparison;
 use App\Modules\Organization\Models\Organization;
 use App\Modules\Reporting\Models\UsageLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,19 +22,29 @@ class MetricsController
 {
     public function __invoke(Request $request): Response
     {
-        $token = config('metrics.token');
-        if ($token && ! hash_equals((string) $token, (string) ($request->query('token') ?? $request->bearerToken()))) {
+        $token = (string) config('metrics.token');
+
+        // Fail closed: outside local/testing, a token MUST be configured and match.
+        if (! app()->environment(['local', 'testing'])) {
+            if ($token === '') {
+                return response('Metrics endpoint not configured (set METRICS_TOKEN).', 503);
+            }
+            if (! hash_equals($token, (string) ($request->query('token') ?? $request->bearerToken()))) {
+                return response('Unauthorized', 401);
+            }
+        } elseif ($token !== '' && ! hash_equals($token, (string) ($request->query('token') ?? $request->bearerToken()))) {
             return response('Unauthorized', 401);
         }
 
-        $metrics = [
+        // Cache the COUNT(*) sweep briefly so scrape frequency can't hammer the DB.
+        $metrics = Cache::remember('amiw:metrics', now()->addSeconds(15), fn () => [
             ['amiw_users_total', 'Registered users', User::count()],
             ['amiw_organizations_total', 'Organizations', Organization::count()],
             ['amiw_comparisons_total', 'Comparisons created', Comparison::count()],
             ['amiw_chat_messages_total', 'Chat messages', Message::count()],
             ['amiw_usage_requests_total', 'Provider calls logged', UsageLog::count()],
             ['amiw_failed_jobs_total', 'Failed queue jobs', DB::table('failed_jobs')->count()],
-        ];
+        ]);
 
         $lines = [];
         foreach ($metrics as [$name, $help, $value]) {

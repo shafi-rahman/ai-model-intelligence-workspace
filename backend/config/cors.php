@@ -15,9 +15,13 @@ return [
 
     'paths' => ['api/*', 'broadcasting/auth', 'sanctum/csrf-cookie'],
 
-    'allowed_methods' => ['*'],
+    'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 
-    'allowed_origins' => ['*'],
+    // Locked to the SPA origin(s) via CORS_ALLOWED_ORIGINS (comma-separated).
+    // Empty (dev) → allow all. Always set it in production.
+    'allowed_origins' => array_values(array_filter(
+        array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', ''))),
+    )) ?: ['*'],
 
     'allowed_origins_patterns' => [],
 

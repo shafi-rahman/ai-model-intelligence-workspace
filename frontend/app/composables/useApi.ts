@@ -6,10 +6,12 @@ import type { $Fetch } from 'nitropack'
  */
 export function useApi(): $Fetch {
   const config = useRuntimeConfig()
-  const token = useCookie<string | null>('amiw_token')
+  const token = useAuthToken()
 
   return $fetch.create({
     baseURL: config.public.apiBase as string,
+    // Don't let a hung provider/proxy wedge the UI forever.
+    timeout: 60_000,
     onRequest({ options }) {
       const headers = new Headers(options.headers as HeadersInit)
       headers.set('Accept', 'application/json')

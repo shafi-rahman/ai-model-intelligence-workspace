@@ -1,7 +1,9 @@
 <?php
 
+use App\Console\Commands\ReapStuckRuns;
 use App\Modules\Auth\Http\Middleware\SetTenant;
 use App\Modules\Organization\Http\Middleware\EnsurePermission;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,10 +23,21 @@ return Application::configure(basePath: dirname(__DIR__))
         ['middleware' => ['auth:sanctum']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Behind a TLS-terminating LB/ingress, honour X-Forwarded-* so the app sees
+        // the real client IP (rate limiting) and https scheme.
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'tenant' => SetTenant::class,
             'permission' => EnsurePermission::class,
         ]);
+    })
+    ->withSchedule(function (Schedule $schedule): void {
+        // Backstop for jobs killed without running failed() (SIGKILL/OOM/timeout).
+        $schedule->command(ReapStuckRuns::class)->everyFiveMinutes()->withoutOverlapping();
+        // Keep the failed-jobs + batches tables from growing unbounded.
+        $schedule->command('queue:prune-failed --hours=168')->daily();
+        $schedule->command('queue:prune-batches --hours=168')->daily();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

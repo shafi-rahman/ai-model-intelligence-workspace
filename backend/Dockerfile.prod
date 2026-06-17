@@ -1,0 +1,46 @@
+# AMIW backend — PRODUCTION image (Laravel 13 / PHP 8.4 on FrankenPHP).
+# Multi-stage: deps are installed without dev packages and the autoloader is
+# optimized; the runtime serves Laravel directly via FrankenPHP (HTTP/2/3, no
+# separate nginx/php-fpm) in classic per-request mode (no code changes needed).
+# The same image runs the queue workers and Reverb via overridden commands.
+
+# syntax=docker/dockerfile:1
+
+# ---- Vendor stage: production-only Composer deps + optimized autoloader ----
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-progress \
+        --no-scripts --no-autoloader
+COPY . .
+RUN composer dump-autoload --optimize --classmap-authoritative --no-dev
+
+# ---- Runtime ----
+FROM dunglas/frankenphp:1-php8.4 AS runtime
+
+# PHP extensions matching the app + opcache (production).
+RUN install-php-extensions pdo_pgsql redis intl zip pcntl opcache
+
+WORKDIR /app
+
+# Production php.ini (opcache on, JIT, no timestamp validation).
+COPY docker/php-prod.ini /usr/local/etc/php/conf.d/zz-amiw-prod.ini
+# FrankenPHP server config + boot entrypoint (caches config/routes/views).
+COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# App + optimized vendor/autoloader from the vendor stage.
+COPY --from=vendor /app /app
+
+# Run as a dedicated non-root user; own only the writable Laravel + Caddy paths.
+RUN chmod +x /usr/local/bin/entrypoint.sh \
+    && useradd -u 10001 -M -s /usr/sbin/nologin app \
+    && chown -R app:app /app/storage /app/bootstrap/cache \
+    && mkdir -p /data /config && chown -R app:app /data /config
+
+# Plain HTTP on 8000 behind a TLS-terminating load balancer / ingress.
+ENV SERVER_NAME=:8000
+EXPOSE 8000
+USER app
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

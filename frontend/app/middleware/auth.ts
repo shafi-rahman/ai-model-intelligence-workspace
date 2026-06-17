@@ -1,5 +1,5 @@
 export default defineNuxtRouteMiddleware(() => {
-  const token = useCookie<string | null>('amiw_token')
+  const token = useAuthToken()
   if (!token.value) {
     return navigateTo('/login')
   }

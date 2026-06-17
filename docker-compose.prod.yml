@@ -1,0 +1,175 @@
+# AMIW — PRODUCTION stack. Built images (no source bind mounts), config injected
+# from ./backend/.env.production (copy from backend/.env.production.example, keep
+# it OUT of git). TLS terminates at an upstream load balancer/ingress.
+#
+#   docker compose -f docker-compose.prod.yml build
+#   docker compose -f docker-compose.prod.yml run --rm migrate   # one-shot release step
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Scale workers:  docker compose -f docker-compose.prod.yml up -d --scale queue=4
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-amiw}
+      POSTGRES_USER: ${DB_USERNAME:-amiw}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-amiw}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  # One-shot DB migration — run as a release step, NOT on every container boot.
+  migrate:
+    image: amiw-backend:prod
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    env_file: ./backend/.env.production
+    entrypoint: []
+    command: php artisan migrate --force
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    image: amiw-backend:prod
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file: ./backend/.env.production
+    expose:
+      - "8000"
+    ports:
+      - "8302:8000"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/up') !== false ? 0 : 1);"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1g }
+
+  # Queue workers — one worker per container (PID 1 → graceful SIGTERM drain).
+  # stop_grace_period MUST exceed the job --timeout so an in-flight job finishes
+  # on deploy instead of being SIGKILLed (no orphaned provider spend).
+  queue:
+    image: amiw-backend:prod
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file: ./backend/.env.production
+    command: >
+      php artisan queue:work
+      --queue=high,default,comparison,benchmark,reporting
+      --timeout=210 --tries=1 --max-time=3600 --memory=256 --rest=0.5
+    stop_grace_period: 240s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 3
+      resources:
+        limits: { cpus: "1", memory: 512m }
+
+  # Cron-less scheduler (runs the reaper + queue pruning defined in bootstrap/app.php).
+  scheduler:
+    image: amiw-backend:prod
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file: ./backend/.env.production
+    entrypoint: []
+    command: php artisan schedule:work
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 256m }
+
+  reverb:
+    image: amiw-backend:prod
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file: ./backend/.env.production
+    entrypoint: []
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    expose:
+      - "8080"
+    ports:
+      - "8303:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512m }
+
+  frontend:
+    image: amiw-frontend:prod
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        # Browser-facing; behind a proxy that routes /api to the backend, the
+        # relative default works. Override for split origins.
+        NUXT_PUBLIC_API_BASE: ${NUXT_PUBLIC_API_BASE:-/api/v1}
+        NUXT_PUBLIC_REVERB_KEY: ${REVERB_APP_KEY:-amiw-key}
+        NUXT_PUBLIC_REVERB_HOST: ${NUXT_PUBLIC_REVERB_HOST:-localhost}
+        NUXT_PUBLIC_REVERB_PORT: ${NUXT_PUBLIC_REVERB_PORT:-443}
+        NUXT_PUBLIC_REVERB_SCHEME: ${NUXT_PUBLIC_REVERB_SCHEME:-https}
+    restart: unless-stopped
+    ports:
+      - "8301:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+
+volumes:
+  pgdata:
+  redisdata:

@@ -17,7 +17,9 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'sqlite'),
+    // AMIW runs on Postgres everywhere (incl. tests); default accordingly so a
+    // missing DB_CONNECTION can't silently fall back to SQLite.
+    'default' => env('DB_CONNECTION', 'pgsql'),
 
     /*
     |--------------------------------------------------------------------------

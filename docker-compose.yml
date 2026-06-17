@@ -56,6 +56,8 @@ services:
   # self-healing workers: 'high' (chat) is drained first so it stays responsive
   # while comparison fan-outs run in parallel. Each worker respawns if it exits,
   # and the container restarts if the whole thing dies.
+  # INVARIANT: REDIS_QUEUE_RETRY_AFTER (.env, 240s) must stay > --timeout (210s)
+  # below, or a second worker re-claims and re-bills an in-flight job.
   queue:
     build:
       context: ./backend

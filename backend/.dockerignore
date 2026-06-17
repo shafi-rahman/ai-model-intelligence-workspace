@@ -1,0 +1,31 @@
+# Secrets — never bake env into an image.
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# App keys / caches that must not leak or stale.
+storage/*.key
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+bootstrap/cache/*.php
+*.log
+.phpunit.result.cache
+.phpunit.cache
+
+# Regenerated in-image with the correct ABI.
+vendor
+node_modules
+
+# VCS / editor / CI noise.
+.git
+.gitignore
+.github
+.idea
+.vscode
+.zed
+Dockerfile
+Dockerfile.prod
+.dockerignore

@@ -46,6 +46,15 @@ class JudgeComparisonRunJob implements ShouldQueue
             $user = User::findOrFail($this->userId);
             $run = ComparisonRun::with('comparison')->findOrFail($this->runId);
 
+            // Child table has no tenant scope — verify ownership before judging.
+            if ($run->comparison?->organization_id !== $this->organizationId) {
+                Log::warning('Rejected cross-tenant judge job', [
+                    'run' => $this->runId, 'org' => $this->organizationId,
+                ]);
+
+                return;
+            }
+
             $judgeContext = $resolver->resolve($user, $this->judgeModelId);
 
             $judge->execute($user, $run, $judgeContext);

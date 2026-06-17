@@ -46,9 +46,23 @@ class RunBenchmarkJob implements ShouldQueue
 
         try {
             $user = User::findOrFail($this->userId);
-            $benchmark = Benchmark::findOrFail($this->benchmarkId);
+            $benchmark = Benchmark::findOrFail($this->benchmarkId); // org-scoped (global scope)
             $run = BenchmarkRun::findOrFail($this->runId);
-            $run->update(['status' => BenchmarkRunStatus::Running]);
+
+            // benchmark_runs has no tenant scope — tie the run to this org's benchmark.
+            if ($run->benchmark_id !== $this->benchmarkId) {
+                return;
+            }
+
+            // Idempotent claim: only proceed if we flip Queued → Running. Guards
+            // against redelivery re-running every prompt × model (and re-billing).
+            $claimed = BenchmarkRun::whereKey($this->runId)
+                ->where('status', BenchmarkRunStatus::Queued->value)
+                ->update(['status' => BenchmarkRunStatus::Running->value]);
+
+            if ($claimed === 0) {
+                return; // already running/completed elsewhere
+            }
 
             $prompts = (array) ($benchmark->config['prompts'] ?? []);
             $modelIds = (array) ($benchmark->config['model_ids'] ?? []);
