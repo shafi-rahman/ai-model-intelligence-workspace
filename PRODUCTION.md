@@ -98,6 +98,15 @@ Postgres + Redis are reachable).
 - Global `error.vue` boundary + unhandled-rejection handler; 60s request timeout;
   centralized `amiw_token` cookie (`SameSite=strict`, `Secure` on https).
 
+**Observability — error tracking (Sentry)**
+- Backend: `sentry/sentry-laravel` wired in `bootstrap/app.php`; PII scrubber in
+  `config/sentry.php` (`before_send` strips request body/cookies/query — prompts,
+  responses, BYOK keys), `send_default_pii=false`, SQL bindings off.
+- Frontend: `@sentry/vue` in `plugins/sentry.client.ts` with a `beforeSend`
+  scrubber (drops request data + Authorization header).
+- Inert unless the DSN is set — `SENTRY_LARAVEL_DSN` (backend) /
+  `NUXT_PUBLIC_SENTRY_DSN` (frontend build arg). Enable by setting them.
+
 **CI**
 - `composer audit`, `npm audit`, migration up→rollback check, gitleaks secret
   scan, CodeQL, Dependabot.
@@ -128,11 +137,7 @@ The `add_foreign_key_indexes` migration uses plain `CREATE INDEX IF NOT EXISTS`
 These need third-party accounts, new dependencies, or infra and are deliberately
 left as opt-in:
 
-1. **Error tracking (Sentry)** — `composer require sentry/sentry-laravel`, wire in
-   `bootstrap/app.php` `withExceptions()->report()`, set `send_default_pii=false`
-   and a `before_send` scrubber for prompt/response/provider-key fields. A hook is
-   already stubbed in `frontend/app/plugins/error-handler.client.ts`.
-2. **CD pipeline** — build/push the prod images on tag (with Trivy image scan),
+1. **CD pipeline** — build/push the prod images on tag (with Trivy image scan),
    run `migrate --force` as a gated release step, semver tags + changelog.
 3. **Horizon** (optional alternative to the raw worker) for queue dashboards/metrics.
 4. **Backups / PITR** — managed Postgres with automated backups + tested restore.

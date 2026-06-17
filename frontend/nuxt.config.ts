@@ -25,6 +25,9 @@ export default defineNuxtConfig({
         port: Number(process.env.NUXT_PUBLIC_REVERB_PORT || 8080),
         scheme: process.env.NUXT_PUBLIC_REVERB_SCHEME || 'http',
       },
+      // Error tracking — empty DSN disables Sentry (see plugins/sentry.client.ts).
+      sentryDsn: process.env.NUXT_PUBLIC_SENTRY_DSN || '',
+      sentryEnv: process.env.NUXT_PUBLIC_SENTRY_ENV || 'production',
     },
   },
 
