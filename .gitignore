@@ -1,19 +1,41 @@
-# Dependencies (each app has its own .gitignore too)
+# ── Dependencies (each app also has its own .gitignore) ─────────────────────
 **/vendor/
 **/node_modules/
 
-# Env & secrets
+# ── Env & secrets ───────────────────────────────────────────────────────────
+# Ignore every env file, but always keep the committed templates.
 **/.env
+**/.env.*
 !**/.env.example
+!**/.env.production.example
+**/*.key
+**/auth.json
 
-# Build output
+# ── Build / runtime output ──────────────────────────────────────────────────
 **/.nuxt/
 **/.output/
+**/.nitro/
+**/.cache/
 **/dist/
 **/public/build/
+**/public/hot
+backend/storage/*.key
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*.php
 
-# OS / editor
+# ── Tooling caches / coverage ───────────────────────────────────────────────
+**/.phpunit.result.cache
+**/.phpunit.cache/
+**/coverage/
+**/.vitest/
+
+# ── OS / editor ─────────────────────────────────────────────────────────────
 .DS_Store
+Thumbs.db
 *.log
 .idea/
 .vscode/
+.zed/
