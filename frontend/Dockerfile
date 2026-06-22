@@ -1,5 +1,5 @@
 # AMIW frontend — Nuxt 4 / Node 24 (dev image).
-FROM node:24-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 COPY package*.json ./

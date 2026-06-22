@@ -6,7 +6,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build stage ----
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # Public runtime config (read by nuxt.config.ts at generate time).
