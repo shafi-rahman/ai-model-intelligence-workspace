@@ -22,7 +22,7 @@ jobs:
         # 'php' is supported by CodeQL; enable once you want PHP coverage too:
         # language: [javascript-typescript, php]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v3
         with:
           language: ${{ matrix.language }}
