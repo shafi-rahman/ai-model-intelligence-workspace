@@ -1,5 +1,5 @@
 # AMIW backend — Laravel 13 / PHP 8.4 (dev image).
-FROM php:8.4-cli
+FROM php:8.5-cli
 
 # System deps + PHP extensions: pdo_pgsql (Postgres), redis, zip, intl,
 # pcntl (required by Reverb for signal handling).
